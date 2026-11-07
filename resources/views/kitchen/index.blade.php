@@ -1,0 +1,393 @@
+@extends('layouts.app', ['title' => 'Pantalla de Cocina (KDS) en Tiempo Real'])
+
+@section('content')
+<div x-data="{
+    orders: [],
+    previousOrderIds: new Set(),
+    soundEnabled: true,
+    lastUpdated: '',
+    currentTime: '',
+    showDispatchedDrawer: false,
+    dispatchedOrders: {{ json_encode($dispatchedToday) }},
+
+    init() {
+        // Clock tick every second
+        this.updateClock();
+        setInterval(() => this.updateClock(), 1000);
+
+        // Fetch initial orders
+        this.fetchOrders();
+
+        // Real-time polling every 3 seconds
+        setInterval(() => this.fetchOrders(), 3000);
+
+        // Local timer progression every second for live countdown
+        setInterval(() => {
+            this.orders.forEach(order => {
+                order.elapsed_seconds++;
+                order.elapsed_minutes = Math.floor(order.elapsed_seconds / 60);
+
+                // Update timer_status
+                // Rule: 1 to 10 min: white | 10 to 15 min: yellow | > 15 min: red
+                if (order.elapsed_minutes < 10) {
+                    order.timer_status = 'white';
+                } else if (order.elapsed_minutes <= 15) {
+                    order.timer_status = 'yellow';
+                } else {
+                    order.timer_status = 'red';
+                }
+            });
+        }, 1000);
+    },
+
+    updateClock() {
+        const now = new Date();
+        this.currentTime = now.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    },
+
+    formatTime(seconds) {
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    },
+
+    async fetchOrders() {
+        try {
+            const res = await fetch('{{ route('kitchen.api.orders') }}');
+            const data = await res.json();
+            if (data.success) {
+                // Check for new orders to trigger bell sound
+                const currentIds = new Set(data.orders.map(o => o.id));
+                if (this.previousOrderIds.size > 0) {
+                    let hasNew = false;
+                    for (let id of currentIds) {
+                        if (!this.previousOrderIds.has(id)) {
+                            hasNew = true;
+                            break;
+                        }
+                    }
+                    if (hasNew && this.soundEnabled && window.playKitchenBell) {
+                        window.playKitchenBell();
+                    }
+                }
+                this.previousOrderIds = currentIds;
+                this.orders = data.orders;
+                this.lastUpdated = new Date().toLocaleTimeString('es-ES');
+            }
+        } catch (e) {
+            console.error('Error fetching kitchen orders:', e);
+        }
+    },
+
+    async dispatchOrder(orderId) {
+        try {
+            const res = await fetch(`/cocina/orders/${orderId}/despachar`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name=\'csrf-token\']').getAttribute('content'),
+                    'Accept': 'application/json'
+                }
+            });
+            const data = await res.json();
+            if (data.success) {
+                // Remove from active list immediately
+                const dispatched = this.orders.find(o => o.id === orderId);
+                if (dispatched) {
+                    this.dispatchedOrders.unshift({
+                        id: dispatched.id,
+                        order_number: dispatched.order_number,
+                        table_name: dispatched.table_name,
+                        user: { name: dispatched.waiter_name },
+                        elapsed_minutes: dispatched.elapsed_minutes,
+                        items: dispatched.items,
+                        dispatched_at: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+                    });
+                }
+                this.orders = this.orders.filter(o => o.id !== orderId);
+                this.previousOrderIds.delete(orderId);
+            }
+        } catch (e) {
+            alert('Error al despachar comanda. Intenta nuevamente.');
+        }
+    },
+
+    async revertOrder(orderId) {
+        try {
+            const res = await fetch(`/cocina/orders/${orderId}/revertir`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name=\'csrf-token\']').getAttribute('content'),
+                    'Accept': 'application/json'
+                }
+            });
+            const data = await res.json();
+            if (data.success) {
+                this.dispatchedOrders = this.dispatchedOrders.filter(o => o.id !== orderId);
+                this.fetchOrders();
+            }
+        } catch (e) {
+            alert('Error al revertir comanda.');
+        }
+    }
+}" class="space-y-6">
+
+    <!-- Top KDS Control Bar -->
+    <div class="bg-slate-900 text-white p-4 sm:p-5 rounded-2xl shadow-xl flex flex-col md:flex-row md:items-center md:justify-between gap-4 border border-slate-800">
+        <!-- Title & Clock -->
+        <div class="flex items-center gap-4">
+            <div class="w-12 h-12 rounded-xl bg-orange-500/20 text-orange-400 flex items-center justify-center text-2xl border border-orange-500/30">
+                👨‍🍳
+            </div>
+            <div>
+                <div class="flex items-center gap-3">
+                    <h1 class="text-xl sm:text-2xl font-black tracking-tight text-white">Pantalla de Cocina (KDS)</h1>
+                    <span class="px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Tiempo Real
+                    </span>
+                </div>
+                <div class="flex items-center gap-3 text-xs text-slate-400 mt-0.5">
+                    <span class="font-mono text-amber-400 font-bold" x-text="'Reloj: ' + currentTime"></span>
+                    <span>&bull;</span>
+                    <span x-text="'Última sinc.: ' + lastUpdated"></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Controls: Sound toggle, Dispatched history drawer, Counter -->
+        <div class="flex flex-wrap items-center gap-3">
+            <!-- Active Counter Pill -->
+            <div class="px-4 py-2 rounded-xl bg-slate-800 border border-slate-700 flex items-center gap-2">
+                <span class="text-xs text-slate-400 font-semibold uppercase tracking-wider">Por Cocinar:</span>
+                <span class="text-lg font-black text-white" x-text="orders.length"></span>
+            </div>
+
+            <!-- Sound Bell Chime Toggle -->
+            <button @click="soundEnabled = !soundEnabled; if(soundEnabled && window.playKitchenBell) window.playKitchenBell();"
+                    type="button"
+                    class="px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 border"
+                    :class="soundEnabled ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 hover:bg-amber-500/30' : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'">
+                <span x-text="soundEnabled ? '🔔 Timbre Activo' : '🔕 Timbre Silenciado'"></span>
+            </button>
+
+            <!-- Test sound button -->
+            <button @click="if(window.playKitchenBell) window.playKitchenBell()"
+                    type="button"
+                    title="Probar sonido campana de cocina"
+                    class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-bold">
+                Ding! 🛎️
+            </button>
+
+            <!-- Toggle Dispatched Orders History -->
+            <button @click="showDispatchedDrawer = !showDispatchedDrawer"
+                    type="button"
+                    class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition flex items-center gap-1.5">
+                <span>📋 Despachados</span>
+                <span class="px-1.5 py-0.2 bg-slate-700 rounded-md text-[11px]" x-text="dispatchedOrders.length"></span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Traffic Light Legend Banner (Explicit user requirement) -->
+    <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div class="font-extrabold text-slate-800 flex items-center gap-2">
+            <span>🚦</span> Código de Colores Semáforo por Tiempo:
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+            <!-- 1 to 10 min -->
+            <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border-2 border-slate-300 text-slate-800 shadow-xs font-bold">
+                <span class="w-3.5 h-3.5 rounded-full bg-white border-2 border-slate-400"></span>
+                <span>1 a 10 min: Blanco (Normal)</span>
+            </div>
+            <!-- 10 to 15 min -->
+            <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-100 border-2 border-amber-400 text-amber-950 shadow-xs font-bold">
+                <span class="w-3.5 h-3.5 rounded-full bg-amber-400"></span>
+                <span>10 a 15 min: Amarillo (Alerta)</span>
+            </div>
+            <!-- > 15 min -->
+            <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-rose-100 border-2 border-rose-500 text-rose-950 shadow-xs font-black animate-pulse">
+                <span class="w-3.5 h-3.5 rounded-full bg-rose-500"></span>
+                <span>&gt; 15 min: Rojo (¡Urgente!)</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Empty Kitchen State -->
+    <div x-show="orders.length === 0" class="bg-white rounded-3xl p-16 text-center border-2 border-dashed border-slate-200 shadow-sm">
+        <div class="inline-flex items-center justify-center w-20 h-20 rounded-full bg-emerald-50 text-emerald-600 text-4xl mb-3">
+            🎉
+        </div>
+        <h2 class="text-2xl font-black text-slate-900">¡Cocina al día! No hay pedidos pendientes</h2>
+        <p class="text-sm text-slate-500 mt-1 max-w-md mx-auto">
+            Los platos de las comandas que tomen los mozos aparecerán aquí automáticamente en tiempo real con su semáforo de tiempo.
+        </p>
+    </div>
+
+    <!-- Active Orders Grid -->
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6" x-show="orders.length > 0">
+        <template x-for="order in orders" :key="order.id">
+            <!-- Order Card with dynamic Traffic Light styling -->
+            <div class="rounded-3xl p-6 shadow-md transition-all flex flex-col justify-between"
+                 :class="{
+                     'bg-white border-4 border-slate-200 text-slate-800 shadow-slate-200': order.timer_status === 'white',
+                     'bg-amber-100 border-4 border-amber-400 text-amber-950 shadow-amber-300/40 ring-4 ring-amber-200/50': order.timer_status === 'yellow',
+                     'bg-rose-100 border-4 border-rose-500 text-rose-950 shadow-rose-300/50 ring-4 ring-rose-200/60 animate-pulse-slow': order.timer_status === 'red'
+                 }">
+
+                <div>
+                    <!-- Card Top Header -->
+                    <div class="flex items-start justify-between gap-3 border-b pb-4"
+                         :class="{
+                             'border-slate-200': order.timer_status === 'white',
+                             'border-amber-300': order.timer_status === 'yellow',
+                             'border-rose-300': order.timer_status === 'red'
+                         }">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-2xl font-black" x-text="order.table_name"></span>
+                                <span class="px-2 py-0.5 rounded-lg text-xs font-mono font-bold bg-slate-900 text-white" x-text="order.order_number"></span>
+                            </div>
+                            <div class="text-xs font-medium mt-1 flex items-center gap-1.5 opacity-80">
+                                <span>Mozo: <strong x-text="order.waiter_name"></strong></span>
+                                <span>&bull;</span>
+                                <span x-text="'Hora: ' + order.created_time"></span>
+                            </div>
+                        </div>
+
+                        <!-- Live Digital Chronometer & Traffic Light Badge -->
+                        <div class="text-right">
+                            <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-mono text-base font-black shadow-xs"
+                                 :class="{
+                                     'bg-slate-100 text-slate-800 border border-slate-300': order.timer_status === 'white',
+                                     'bg-amber-400 text-slate-950 font-black border border-amber-500': order.timer_status === 'yellow',
+                                     'bg-rose-600 text-white font-black border border-rose-700 animate-pulse': order.timer_status === 'red'
+                                 }">
+                                <span x-text="order.timer_status === 'white' ? '⚪' : (order.timer_status === 'yellow' ? '🟡' : '🔴')"></span>
+                                <span x-text="formatTime(order.elapsed_seconds)"></span>
+                            </div>
+                            <div class="text-[10px] uppercase font-bold tracking-wider mt-1"
+                                 :class="{
+                                     'text-slate-500': order.timer_status === 'white',
+                                     'text-amber-900 font-extrabold': order.timer_status === 'yellow',
+                                     'text-rose-700 font-black': order.timer_status === 'red'
+                                 }"
+                                 x-text="order.timer_status === 'white' ? '1-10 min (Normal)' : (order.timer_status === 'yellow' ? '10-15 min (Alerta)' : '>15 min (¡Urgente!)')">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- General Table Notes Alert if exists -->
+                    <template x-if="order.notes">
+                        <div class="mt-3 p-3 rounded-xl text-xs font-semibold flex items-start gap-2"
+                             :class="{
+                                 'bg-slate-100 text-slate-800 border border-slate-200': order.timer_status === 'white',
+                                 'bg-amber-200/70 text-amber-950 border border-amber-300': order.timer_status === 'yellow',
+                                 'bg-rose-200/80 text-rose-950 border border-rose-300': order.timer_status === 'red'
+                             }">
+                            <span class="text-base">📝</span>
+                            <div>
+                                <span class="font-bold">Observación Mesa:</span>
+                                <span x-text="order.notes"></span>
+                            </div>
+                        </div>
+                    </template>
+
+                    <!-- Order Dishes List -->
+                    <div class="py-4 space-y-3">
+                        <template x-for="item in order.items" :key="item.id">
+                            <div class="p-3 rounded-2xl bg-white/80 border border-slate-200/80 shadow-xs">
+                                <div class="flex items-start justify-between gap-2">
+                                    <div class="flex items-start gap-2.5">
+                                        <span class="w-7 h-7 rounded-lg bg-slate-900 text-amber-400 font-black text-sm flex items-center justify-center shrink-0" x-text="item.quantity + 'x'"></span>
+                                        <div>
+                                            <h4 class="font-black text-base text-slate-900 leading-snug" x-text="item.dish_name"></h4>
+                                            <!-- Specific Kitchen Instructions -->
+                                            <template x-if="item.notes">
+                                                <div class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-100 text-rose-800 text-xs font-bold border border-rose-200">
+                                                    <span>⚠️</span>
+                                                    <span x-text="item.notes"></span>
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Card Action: Cook Dispatches Order Button -->
+                <div class="pt-4 border-t"
+                     :class="{
+                         'border-slate-200': order.timer_status === 'white',
+                         'border-amber-300': order.timer_status === 'yellow',
+                         'border-rose-300': order.timer_status === 'red'
+                     }">
+                    <button @click="dispatchOrder(order.id)"
+                            type="button"
+                            class="w-full py-4 px-4 rounded-2xl font-black text-sm uppercase tracking-wider text-white shadow-lg active:scale-98 transition flex items-center justify-center gap-2 cursor-pointer bg-emerald-600 hover:bg-emerald-700 hover:shadow-emerald-600/30">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+                        <span>Dar por Despachado</span>
+                    </button>
+                </div>
+
+            </div>
+        </template>
+    </div>
+
+    <!-- Dispatched Orders Drawer / Modal -->
+    <div x-show="showDispatchedDrawer" x-cloak class="fixed inset-0 z-50 flex items-center justify-end p-0 bg-slate-900/60 backdrop-blur-xs">
+        <div @click.outside="showDispatchedDrawer = false" class="bg-white h-full w-full max-w-md p-6 shadow-2xl flex flex-col justify-between overflow-y-auto">
+            <div>
+                <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xl">✅</span>
+                        <h2 class="text-lg font-black text-slate-900">Comandas Despachadas Hoy</h2>
+                    </div>
+                    <button @click="showDispatchedDrawer = false" class="text-slate-400 hover:text-slate-700 text-2xl font-bold">&times;</button>
+                </div>
+
+                <div class="py-4 space-y-4">
+                    <template x-for="item in dispatchedOrders" :key="item.id">
+                        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-2">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center gap-2 font-bold text-slate-800">
+                                    <span class="text-base" x-text="item.table_name"></span>
+                                    <span class="font-mono text-slate-500" x-text="item.order_number"></span>
+                                </div>
+                                <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-extrabold text-[11px]">
+                                    Despachado
+                                </span>
+                            </div>
+
+                            <div class="text-slate-600 space-y-0.5">
+                                <template x-for="dish in item.items" :key="dish.id">
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="font-bold text-slate-800" x-text="dish.quantity + 'x'"></span>
+                                        <span x-text="dish.dish_name"></span>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <div class="flex items-center justify-between pt-2 border-t border-slate-200/60 text-[11px] text-slate-400">
+                                <span x-text="'Mozo: ' + (item.user ? item.user.name : 'Mozo')"></span>
+                                <button @click="revertOrder(item.id)" type="button" class="text-amber-700 hover:underline font-bold">
+                                    ↩️ Devolver a Cocina
+                                </button>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <div class="pt-4 border-t border-slate-100">
+                <button @click="showDispatchedDrawer = false" type="button" class="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs">
+                    Cerrar Panel
+                </button>
+            </div>
+        </div>
+    </div>
+
+</div>
+@endsection

@@ -3,12 +3,16 @@
 @section('content')
 <div x-data="{
     orders: [],
+    cancellations: [],
     previousOrderIds: new Set(),
+    previousCancellationIds: new Set(),
     soundEnabled: true,
     lastUpdated: '',
     currentTime: '',
     showDispatchedDrawer: false,
     dispatchedOrders: {{ json_encode($dispatchedToday) }},
+    yellowThreshold: {{ $settings->timer_yellow_minutes }},
+    redThreshold: {{ $settings->timer_red_minutes }},
 
     init() {
         // Clock tick every second
@@ -27,11 +31,10 @@
                 order.elapsed_seconds++;
                 order.elapsed_minutes = Math.floor(order.elapsed_seconds / 60);
 
-                // Update timer_status
-                // Rule: 1 to 10 min: white | 10 to 15 min: yellow | > 15 min: red
-                if (order.elapsed_minutes < 10) {
+                // Configurable dynamic rule
+                if (order.elapsed_minutes < this.yellowThreshold) {
                     order.timer_status = 'white';
-                } else if (order.elapsed_minutes <= 15) {
+                } else if (order.elapsed_minutes <= this.redThreshold) {
                     order.timer_status = 'yellow';
                 } else {
                     order.timer_status = 'red';
@@ -56,6 +59,10 @@
             const res = await fetch('{{ route('kitchen.api.orders') }}');
             const data = await res.json();
             if (data.success) {
+                if (data.settings) {
+                    this.yellowThreshold = data.settings.timer_yellow_minutes;
+                    this.redThreshold = data.settings.timer_red_minutes;
+                }
                 // Check for new orders to trigger bell sound
                 const currentIds = new Set(data.orders.map(o => o.id));
                 if (this.previousOrderIds.size > 0) {
@@ -72,6 +79,19 @@
                 }
                 this.previousOrderIds = currentIds;
                 this.orders = data.orders;
+                if (data.cancellations) {
+                    const cancelIds = new Set(data.cancellations.map(c => c.id));
+                    if (this.previousCancellationIds.size > 0) {
+                        for (let cid of cancelIds) {
+                            if (!this.previousCancellationIds.has(cid)) {
+                                if (this.soundEnabled && window.playKitchenBell) window.playKitchenBell();
+                                break;
+                            }
+                        }
+                    }
+                    this.previousCancellationIds = cancelIds;
+                    this.cancellations = data.cancellations;
+                }
                 this.lastUpdated = new Date().toLocaleTimeString('es-ES');
             }
         } catch (e) {
@@ -155,8 +175,12 @@
             </div>
         </div>
 
-        <!-- Controls: Sound toggle, Dispatched history drawer, Counter -->
+        <!-- Controls: Switch to Bar, Sound toggle, Dispatched history drawer, Counter -->
         <div class="flex flex-wrap items-center gap-3">
+            <a href="{{ route('bar.index') }}" class="px-3.5 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 text-xs font-bold transition">
+                🍹 Ver Pantalla Bar
+            </a>
+
             <!-- Active Counter Pill -->
             <div class="px-4 py-2 rounded-xl bg-slate-800 border border-slate-700 flex items-center gap-2">
                 <span class="text-xs text-slate-400 font-semibold uppercase tracking-wider">Por Cocinar:</span>
@@ -195,21 +219,51 @@
             <span>🚦</span> Código de Colores Semáforo por Tiempo:
         </div>
         <div class="flex flex-wrap items-center gap-3">
-            <!-- 1 to 10 min -->
+            <!-- 1 to yellowThreshold min -->
             <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border-2 border-slate-300 text-slate-800 shadow-xs font-bold">
                 <span class="w-3.5 h-3.5 rounded-full bg-white border-2 border-slate-400"></span>
-                <span>1 a 10 min: Blanco (Normal)</span>
+                <span x-text="'1 a ' + yellowThreshold + ' min: Blanco (Normal)'"></span>
             </div>
-            <!-- 10 to 15 min -->
+            <!-- yellowThreshold to redThreshold min -->
             <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-100 border-2 border-amber-400 text-amber-950 shadow-xs font-bold">
                 <span class="w-3.5 h-3.5 rounded-full bg-amber-400"></span>
-                <span>10 a 15 min: Amarillo (Alerta)</span>
+                <span x-text="yellowThreshold + ' a ' + redThreshold + ' min: Amarillo (Alerta)'"></span>
             </div>
-            <!-- > 15 min -->
+            <!-- > redThreshold min -->
             <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-rose-100 border-2 border-rose-500 text-rose-950 shadow-xs font-black animate-pulse">
                 <span class="w-3.5 h-3.5 rounded-full bg-rose-500"></span>
-                <span>&gt; 15 min: Rojo (¡Urgente!)</span>
+                <span x-text="'> ' + redThreshold + ' min: Rojo (¡Urgente!)'"></span>
             </div>
+        </div>
+    </div>
+
+    <!-- Real-Time Cancelled Orders & Deleted Dishes Alert Panel -->
+    <div x-show="cancellations.length > 0" x-cloak class="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 shadow-sm space-y-2.5">
+        <div class="flex items-center justify-between">
+            <h3 class="text-xs font-black uppercase tracking-wider text-rose-800 flex items-center gap-2">
+                <span>🚨</span> Avisos en Tiempo Real: Comandas Anuladas / Platillos Eliminados
+            </h3>
+            <span class="text-[11px] font-bold text-rose-600">Actualización automática en vivo</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <template x-for="cancel in cancellations.slice(0, 4)" :key="cancel.id">
+                <div class="bg-white p-3 rounded-xl border border-rose-200 text-xs shadow-xs">
+                    <div class="flex items-center justify-between font-bold text-slate-900">
+                        <span x-text="cancel.table_name + ' (' + cancel.order_number + ')'"></span>
+                        <span class="px-1.5 py-0.5 rounded text-[10px] font-black uppercase"
+                              :class="cancel.type === 'order' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-900'"
+                              x-text="cancel.type === 'order' ? 'Comanda Anulada' : 'Plato Eliminado'"></span>
+                    </div>
+                    <div class="font-extrabold text-rose-700 mt-1" x-text="cancel.description"></div>
+                    <div class="mt-1 p-1.5 rounded-lg bg-rose-50 text-rose-900 text-[11px] italic">
+                        <strong>Justificación:</strong> "<span x-text="cancel.reason"></span>"
+                    </div>
+                    <div class="mt-1 text-[10px] text-slate-400 flex items-center justify-between">
+                        <span x-text="'Mozo: ' + cancel.waiter_name"></span>
+                        <span x-text="cancel.time"></span>
+                    </div>
+                </div>
+            </template>
         </div>
     </div>
 
@@ -272,7 +326,7 @@
                                      'text-amber-900 font-extrabold': order.timer_status === 'yellow',
                                      'text-rose-700 font-black': order.timer_status === 'red'
                                  }"
-                                 x-text="order.timer_status === 'white' ? '1-10 min (Normal)' : (order.timer_status === 'yellow' ? '10-15 min (Alerta)' : '>15 min (¡Urgente!)')">
+                                 x-text="order.timer_status === 'white' ? '1-' + yellowThreshold + ' min (Normal)' : (order.timer_status === 'yellow' ? yellowThreshold + '-' + redThreshold + ' min (Alerta)' : '>' + redThreshold + ' min (¡Urgente!)')">
                             </div>
                         </div>
                     </div>

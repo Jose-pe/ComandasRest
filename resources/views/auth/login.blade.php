@@ -15,7 +15,7 @@
         <h2 class="text-center text-xs font-bold text-slate-400 uppercase tracking-wider mb-4">
             ⚡ Acceso Rápido de Prueba (1 Click para probar cada rol)
         </h2>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
 
             <!-- Admin Card -->
             <a href="{{ route('quick.login', 'admin') }}" class="group bg-white rounded-2xl p-4 border-2 border-purple-100 hover:border-purple-400 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
@@ -25,7 +25,7 @@
                         <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-purple-100 text-purple-700">Admin</span>
                     </div>
                     <h3 class="font-bold text-slate-800 group-hover:text-purple-600 transition">Administrador</h3>
-                    <p class="text-xs text-slate-500 mt-1">Ve todo, gestiona la carta (platos/categorías) y monitorea el restaurante.</p>
+                    <p class="text-xs text-slate-500 mt-1">Ve todo, gestiona carta, mesas, mozos, semáforo y reporte de anulaciones.</p>
                 </div>
                 <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-purple-600">
                     <span>Ingresar como Admin</span>
@@ -41,7 +41,7 @@
                         <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-700">Mozo 1</span>
                     </div>
                     <h3 class="font-bold text-slate-800 group-hover:text-emerald-600 transition">Carlos Mendoza</h3>
-                    <p class="text-xs text-slate-500 mt-1">Toma comandas por mesa. <strong>Solo ve sus propias comandas</strong>.</p>
+                    <p class="text-xs text-slate-500 mt-1">Toma pedidos, cobra y modifica <strong>únicamente sus propias comandas</strong>.</p>
                 </div>
                 <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-emerald-600">
                     <span>Ingresar como Mozo 1</span>
@@ -57,7 +57,7 @@
                         <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-teal-100 text-teal-700">Mozo 2</span>
                     </div>
                     <h3 class="font-bold text-slate-800 group-hover:text-teal-600 transition">Sofía Navarro</h3>
-                    <p class="text-xs text-slate-500 mt-1">Segundo mozo para verificar que <strong>no ve las comandas de otros</strong>.</p>
+                    <p class="text-xs text-slate-500 mt-1">Segundo mozo para verificar el <strong>aislamiento exclusivo por mozo</strong>.</p>
                 </div>
                 <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-teal-600">
                     <span>Ingresar como Mozo 2</span>
@@ -73,10 +73,26 @@
                         <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-orange-100 text-orange-700">Cocina</span>
                     </div>
                     <h3 class="font-bold text-slate-800 group-hover:text-orange-600 transition">Chef Mateo (KDS)</h3>
-                    <p class="text-xs text-slate-500 mt-1">Pantalla de pedidos en vivo con <strong>semáforo de 10m y 15m</strong> y despacho.</p>
+                    <p class="text-xs text-slate-500 mt-1">Pantalla de <strong>platos de comida</strong> en vivo con semáforo y despacho.</p>
                 </div>
                 <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-orange-600">
                     <span>Ingresar a Cocina</span>
+                    <span class="group-hover:translate-x-1 transition">&rarr;</span>
+                </div>
+            </a>
+
+            <!-- Bartender Card -->
+            <a href="{{ route('quick.login', 'bartender') }}" class="group bg-white rounded-2xl p-4 border-2 border-cyan-100 hover:border-cyan-400 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-2xl">🍹</span>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-cyan-100 text-cyan-700">Bar</span>
+                    </div>
+                    <h3 class="font-bold text-slate-800 group-hover:text-cyan-600 transition">Lucas (Pantalla Bar)</h3>
+                    <p class="text-xs text-slate-500 mt-1">Pantalla exclusiva para <strong>bebidas, cócteles y limonadas</strong> de las comandas.</p>
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-cyan-600">
+                    <span>Ingresar a Bar</span>
                     <span class="group-hover:translate-x-1 transition">&rarr;</span>
                 </div>
             </a>

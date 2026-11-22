@@ -7,6 +7,7 @@
     notes: '',
     cart: [],
     categories: {{ json_encode($categories) }},
+    accumulatedTotal: {{ (float) ($accumulatedTotal ?? 0) }},
 
     addToCart(dish) {
         let existing = this.cart.find(i => i.dish_id === dish.id);
@@ -66,7 +67,9 @@
             <div>
                 <div class="flex items-center gap-2">
                     <span class="text-xl">🪑</span>
-                    <h1 class="text-xl sm:text-2xl font-black text-slate-900">Tomar Comanda - {{ $table->table_number }}</h1>
+                    <h1 class="text-xl sm:text-2xl font-black text-slate-900">
+                        {{ $existingOrders->isNotEmpty() ? 'Aumentar Comanda' : 'Nueva Comanda' }} - {{ $table->table_number }}
+                    </h1>
                 </div>
                 <p class="text-xs text-slate-500">Mozo: <strong class="text-slate-800">{{ auth()->user()->name }}</strong> &bull; Capacidad: {{ $table->capacity }} personas</p>
             </div>
@@ -77,6 +80,25 @@
             <input type="text" x-model="search" placeholder="🔍 Buscar plato en la carta..." class="w-full px-4 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none">
         </div>
     </div>
+
+    @if($existingOrders->isNotEmpty())
+        <!-- Existing Orders Alert & Accumulated Total -->
+        <div class="p-4 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-950 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-xs">
+            <div class="flex items-center gap-3">
+                <span class="text-2xl">ℹ️</span>
+                <div class="text-xs">
+                    <h4 class="font-extrabold text-sm text-amber-900">Esta mesa ya cuenta con {{ $existingOrders->count() }} comanda(s) activas</h4>
+                    <p class="text-amber-800 mt-0.5">
+                        Los platos que selecciones se enviarán a cocina como una nueva comanda independiente y sumarán a la cuenta unificada de la mesa.
+                    </p>
+                </div>
+            </div>
+            <div class="text-right whitespace-nowrap bg-white/80 px-3 py-1.5 rounded-xl border border-amber-200">
+                <span class="text-[10px] uppercase font-bold text-amber-700 block">Subtotal Acumulado</span>
+                <span class="font-black font-mono text-base text-amber-950">${{ number_format($accumulatedTotal, 2) }}</span>
+            </div>
+        </div>
+    @endif
 
     <!-- Main Layout: 2 Columns (Dishes Catalog + Live Cart) -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
@@ -192,11 +214,23 @@
             <!-- Total Breakdown -->
             <div x-show="cart.length > 0" class="pt-2 border-t border-slate-200 space-y-1.5">
                 <div class="flex items-center justify-between text-xs text-slate-500">
-                    <span>Subtotal</span>
-                    <span class="font-mono" x-text="'$' + total.toFixed(2)"></span>
+                    <span>Subtotal de esta comanda</span>
+                    <span class="font-mono font-bold" x-text="'$' + total.toFixed(2)"></span>
                 </div>
+                <template x-if="accumulatedTotal > 0">
+                    <div class="space-y-1 pt-1 border-t border-dashed border-slate-200">
+                        <div class="flex items-center justify-between text-[11px] text-slate-400">
+                            <span>Subtotal anterior acumulado</span>
+                            <span class="font-mono">${{ number_format($accumulatedTotal, 2) }}</span>
+                        </div>
+                        <div class="flex items-center justify-between text-xs font-bold text-amber-800">
+                            <span>Total sumado de la mesa</span>
+                            <span class="font-mono" x-text="'$' + (total + accumulatedTotal).toFixed(2)"></span>
+                        </div>
+                    </div>
+                </template>
                 <div class="flex items-center justify-between text-base font-black text-slate-900 pt-1">
-                    <span>Total Comanda</span>
+                    <span>Total a Enviar a Cocina</span>
                     <span class="font-mono text-xl text-amber-600" x-text="'$' + total.toFixed(2)"></span>
                 </div>
             </div>

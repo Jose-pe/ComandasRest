@@ -7,6 +7,7 @@ use App\Models\DiningTable;
 use App\Models\Dish;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\RestaurantSetting;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
@@ -19,6 +20,13 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        // 0. Ensure Settings exist
+        RestaurantSetting::firstOrCreate([], [
+            'restaurant_name' => 'ComandasRest',
+            'timer_yellow_minutes' => 10,
+            'timer_red_minutes' => 15,
+        ]);
+
         // 1. Create Users for each role
         $admin = User::firstOrCreate([
             'email' => 'admin@restaurante.com',
@@ -52,14 +60,22 @@ class DatabaseSeeder extends Seeder
             'role' => 'cook',
         ]);
 
+        $bartender = User::firstOrCreate([
+            'email' => 'bar@restaurante.com',
+        ], [
+            'name' => 'Lucas Morales (Bar)',
+            'password' => Hash::make('bar123'),
+            'role' => 'bartender',
+        ]);
+
         // 2. Create Categories
         $categoriesData = [
-            ['name' => 'Entradas y Aperitivos', 'icon' => '🥗', 'sort_order' => 1],
-            ['name' => 'Platos Fuertes & Carnes', 'icon' => '🥩', 'sort_order' => 2],
-            ['name' => 'Pastas & Especialidades', 'icon' => '🍝', 'sort_order' => 3],
-            ['name' => 'Pescados & Mariscos', 'icon' => '🐟', 'sort_order' => 4],
-            ['name' => 'Bebidas y Cócteles', 'icon' => '🍹', 'sort_order' => 5],
-            ['name' => 'Postres Artesanales', 'icon' => '🍰', 'sort_order' => 6],
+            ['name' => 'Entradas y Aperitivos', 'icon' => '🥗', 'destination' => 'kitchen', 'sort_order' => 1],
+            ['name' => 'Platos Fuertes & Carnes', 'icon' => '🥩', 'destination' => 'kitchen', 'sort_order' => 2],
+            ['name' => 'Pastas & Especialidades', 'icon' => '🍝', 'destination' => 'kitchen', 'sort_order' => 3],
+            ['name' => 'Pescados & Mariscos', 'icon' => '🐟', 'destination' => 'kitchen', 'sort_order' => 4],
+            ['name' => 'Bebidas y Cócteles', 'icon' => '🍹', 'destination' => 'bar', 'sort_order' => 5],
+            ['name' => 'Postres Artesanales', 'icon' => '🍰', 'destination' => 'kitchen', 'sort_order' => 6],
         ];
 
         $categories = [];
@@ -222,16 +238,21 @@ class DatabaseSeeder extends Seeder
             DiningTable::create(['table_number' => 'Barra 2', 'capacity' => 1, 'status' => 'available']),
         ];
 
-        // 5. Create Sample Orders to show the 3 color states immediately in Kitchen!
-        // Order 1: Created 4 mins ago -> WHITE (1-10 min)
+        // 5. Create Sample Orders
+        // -------------------------------------------------------------------------------------------------
+        // DEMO FEATURE: MESA 1 HAS TWO SEPARATE ORDERS! ($62.00 + $39.00 = $101.00 total)
+        // In kitchen they show SEPARATELY.
+        // For waiter Carlos, they unify to sum the total of the table!
+
+        // Order 1 for Mesa 1: Created 4 mins ago -> WHITE (1-10 min) (En curso / En cocina & Bar)
         $order1 = Order::create([
             'order_number' => 'CMD-101',
             'dining_table_id' => $tables[0]->id,
             'table_name' => 'Mesa 1',
             'user_id' => $waiter1->id,
-            'status' => 'pending',
-            'notes' => 'Cliente alérgico al maní.',
-            'total' => 62.00,
+            'status' => Order::STATUS_COOKING,
+            'notes' => 'Primera ronda: Entradas y Bebidas',
+            'total' => 101.00,
             'created_at' => Carbon::now()->subMinutes(4)->subSeconds(15),
             'updated_at' => Carbon::now()->subMinutes(4)->subSeconds(15),
         ]);
@@ -239,6 +260,7 @@ class DatabaseSeeder extends Seeder
             'order_id' => $order1->id,
             'dish_id' => $dishes['Tequeños con Guacamole Casero']->id,
             'dish_name' => $dishes['Tequeños con Guacamole Casero']->name,
+            'destination' => 'kitchen',
             'price' => 24.00,
             'quantity' => 1,
             'notes' => 'Servir bien calientes',
@@ -247,18 +269,58 @@ class DatabaseSeeder extends Seeder
             'order_id' => $order1->id,
             'dish_id' => $dishes['Ceviche Clásico de Pescado']->id,
             'dish_name' => $dishes['Ceviche Clásico de Pescado']->name,
+            'destination' => 'kitchen',
             'price' => 38.00,
             'quantity' => 1,
             'notes' => 'Ají aparte por favor',
         ]);
+        OrderItem::create([
+            'order_id' => $order1->id,
+            'dish_id' => $dishes['Pisco Sour Tradicional']->id,
+            'dish_name' => $dishes['Pisco Sour Tradicional']->name,
+            'destination' => 'bar',
+            'price' => 25.00,
+            'quantity' => 1,
+            'notes' => 'Poco hielo',
+        ]);
+        OrderItem::create([
+            'order_id' => $order1->id,
+            'dish_id' => $dishes['Limonada de Hierbabuena Frozen']->id,
+            'dish_name' => $dishes['Limonada de Hierbabuena Frozen']->name,
+            'destination' => 'bar',
+            'price' => 14.00,
+            'quantity' => 1,
+            'notes' => 'Con stevia',
+        ]);
 
-        // Order 2: Created 12 mins ago -> YELLOW (10-15 min)
+        // Order 1B for Mesa 1 (Second order added to same table): Created 2 mins ago -> WHITE
+        $order1B = Order::create([
+            'order_number' => 'CMD-104',
+            'dining_table_id' => $tables[0]->id,
+            'table_name' => 'Mesa 1',
+            'user_id' => $waiter1->id,
+            'status' => Order::STATUS_COOKING,
+            'notes' => 'Segunda ronda: Pasta adicional',
+            'total' => 39.00,
+            'created_at' => Carbon::now()->subMinutes(2),
+            'updated_at' => Carbon::now()->subMinutes(2),
+        ]);
+        OrderItem::create([
+            'order_id' => $order1B->id,
+            'dish_id' => $dishes['Ravioles de Ricotta y Espinaca']->id,
+            'dish_name' => $dishes['Ravioles de Ricotta y Espinaca']->name,
+            'price' => 39.00,
+            'quantity' => 1,
+            'notes' => 'Extra queso parmesano',
+        ]);
+
+        // Order 2 for Mesa 2: Created 12 mins ago -> YELLOW (10-15 min) (En curso / En cocina)
         $order2 = Order::create([
             'order_number' => 'CMD-102',
             'dining_table_id' => $tables[1]->id,
             'table_name' => 'Mesa 2',
             'user_id' => $waiter2->id,
-            'status' => 'cooking',
+            'status' => Order::STATUS_COOKING,
             'notes' => 'Mesa ejecutiva con prisa.',
             'total' => 116.00,
             'created_at' => Carbon::now()->subMinutes(12)->subSeconds(40),
@@ -281,13 +343,13 @@ class DatabaseSeeder extends Seeder
             'notes' => 'Poco arroz, más papas',
         ]);
 
-        // Order 3: Created 18 mins ago -> RED (>15 min)
+        // Order 3 for Mesa 3: Created 18 mins ago -> RED (>15 min) (En curso / En cocina)
         $order3 = Order::create([
             'order_number' => 'CMD-103',
             'dining_table_id' => $tables[2]->id,
             'table_name' => 'Mesa 3',
             'user_id' => $waiter1->id,
-            'status' => 'cooking',
+            'status' => Order::STATUS_COOKING,
             'notes' => 'URGENTE: Ya consultaron por su pedido.',
             'total' => 104.00,
             'created_at' => Carbon::now()->subMinutes(18)->subSeconds(20),
@@ -310,28 +372,50 @@ class DatabaseSeeder extends Seeder
             'notes' => 'Sin sal añadida',
         ]);
 
-        // Order 4: Dispatched order (ready)
+        // Order 4: Ready to serve order (Listas para servir)
         $order4 = Order::create([
             'order_number' => 'CMD-100',
-            'dining_table_id' => $tables[3]->id,
-            'table_name' => 'Mesa 4',
+            'dining_table_id' => $tables[2]->id, // Also on Mesa 3!
+            'table_name' => 'Mesa 3',
             'user_id' => $waiter1->id,
-            'status' => 'ready',
-            'notes' => null,
-            'total' => 42.00,
-            'created_at' => Carbon::now()->subMinutes(25),
-            'updated_at' => Carbon::now()->subMinutes(9),
-            'dispatched_at' => Carbon::now()->subMinutes(9),
+            'status' => Order::STATUS_READY, // "Listas para servir"
+            'notes' => 'Bebidas ya listas',
+            'total' => 25.00,
+            'created_at' => Carbon::now()->subMinutes(10),
+            'updated_at' => Carbon::now()->subMinutes(2),
+            'dispatched_at' => Carbon::now()->subMinutes(2),
         ]);
         OrderItem::create([
             'order_id' => $order4->id,
+            'dish_id' => $dishes['Pisco Sour Tradicional']->id,
+            'dish_name' => $dishes['Pisco Sour Tradicional']->name,
+            'price' => 25.00,
+            'quantity' => 1,
+        ]);
+
+        // Order 5: Already Paid Order (Cobradas)
+        $order5 = Order::create([
+            'order_number' => 'CMD-099',
+            'dining_table_id' => $tables[3]->id, // Mesa 4 (which is already free / available)
+            'table_name' => 'Mesa 4',
+            'user_id' => $waiter1->id,
+            'status' => Order::STATUS_PAID, // "Cobradas"
+            'notes' => 'Cobrado con tarjeta',
+            'total' => 42.00,
+            'created_at' => Carbon::now()->subHours(2),
+            'updated_at' => Carbon::now()->subHours(1),
+            'dispatched_at' => Carbon::now()->subHours(1)->subMinutes(30),
+            'paid_at' => Carbon::now()->subHours(1),
+        ]);
+        OrderItem::create([
+            'order_id' => $order5->id,
             'dish_id' => $dishes['Volcán de Chocolate con Helado']->id,
             'dish_name' => $dishes['Volcán de Chocolate con Helado']->name,
             'price' => 22.00,
             'quantity' => 1,
         ]);
         OrderItem::create([
-            'order_id' => $order4->id,
+            'order_id' => $order5->id,
             'dish_id' => $dishes['Cheesecake de Frutos Rojos']->id,
             'dish_name' => $dishes['Cheesecake de Frutos Rojos']->name,
             'price' => 20.00,

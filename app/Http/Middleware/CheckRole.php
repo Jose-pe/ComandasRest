@@ -40,6 +40,10 @@ class CheckRole
             return redirect()->route('kitchen.index')->with('error', 'No tienes permiso para acceder a esa sección.');
         }
 
+        if ($user->isBartender()) {
+            return redirect()->route('bar.index')->with('error', 'No tienes permiso para acceder a esa sección.');
+        }
+
         abort(403, 'Acceso denegado: rol no autorizado.');
     }
 }

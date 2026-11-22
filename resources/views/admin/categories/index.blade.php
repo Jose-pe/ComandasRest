@@ -4,9 +4,15 @@
 <div x-data="{
     showCreateModal: false,
     showEditModal: false,
-    editCategory: { id: null, name: '', icon: '🍽️', sort_order: 0 },
+    editCategory: { id: null, name: '', icon: '🍽️', destination: 'kitchen', sort_order: 0 },
     openEdit(cat) {
-        this.editCategory = { id: cat.id, name: cat.name, icon: cat.icon || '', sort_order: cat.sort_order };
+        this.editCategory = {
+            id: cat.id,
+            name: cat.name,
+            icon: cat.icon || '',
+            destination: cat.destination || 'kitchen',
+            sort_order: cat.sort_order
+        };
         this.showEditModal = true;
     }
 }" class="space-y-6">
@@ -15,9 +21,9 @@
         <div>
             <div class="flex items-center gap-2">
                 <span class="text-2xl">🏷️</span>
-                <h1 class="text-2xl font-black text-slate-900">Categorías de la Carta</h1>
+                <h1 class="text-2xl font-black text-slate-900">Categorías de la Carta (Cocina y Bar)</h1>
             </div>
-            <p class="text-sm text-slate-500 mt-0.5">Organiza los platos por familias para agilizar la toma de pedidos de los mozos</p>
+            <p class="text-sm text-slate-500 mt-0.5">Define si los productos de cada categoría se envían a la pantalla de <strong>Cocina (🍳)</strong> o a la pantalla de <strong>Bar (🍹)</strong></p>
         </div>
         <div>
             <button @click="showCreateModal = true" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-sm shadow-md transition cursor-pointer">
@@ -35,7 +41,18 @@
                         {{ $category->icon ?: '🍽️' }}
                     </div>
                     <div>
-                        <h3 class="font-extrabold text-slate-900 text-sm">{{ $category->name }}</h3>
+                        <div class="flex items-center gap-2">
+                            <h3 class="font-extrabold text-slate-900 text-sm">{{ $category->name }}</h3>
+                            @if($category->destination === 'bar')
+                                <span class="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-cyan-100 text-cyan-800 border border-cyan-200">
+                                    🍹 Bar
+                                </span>
+                            @else
+                                <span class="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-orange-100 text-orange-800 border border-orange-200">
+                                    🍳 Cocina
+                                </span>
+                            @endif
+                        </div>
                         <p class="text-xs text-slate-500 mt-0.5">
                             {{ $category->dishes_count }} platos asignados &bull; Orden: {{ $category->sort_order }}
                         </p>
@@ -66,12 +83,19 @@
                 @csrf
                 <div>
                     <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Nombre *</label>
-                    <input type="text" name="name" required placeholder="Ej. Pastas & Pizzas" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                    <input type="text" name="name" required placeholder="Ej. Bebidas, Cócteles y Limonadas" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Pantalla de Destino *</label>
+                    <select name="destination" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none bg-white font-semibold">
+                        <option value="kitchen">🍳 Pantalla de Cocina (Platos, Entradas, Postres)</option>
+                        <option value="bar">🍹 Pantalla de Bar (Bebidas, Cócteles, Limonadas)</option>
+                    </select>
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Ícono / Emoji</label>
-                        <input type="text" name="icon" placeholder="🍝" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm text-center focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                        <input type="text" name="icon" placeholder="🍹" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm text-center focus:ring-2 focus:ring-amber-500 focus:outline-none">
                     </div>
                     <div>
                         <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Orden de visualización</label>
@@ -96,6 +120,13 @@
                 <div>
                     <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Nombre *</label>
                     <input type="text" name="name" x-model="editCategory.name" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Pantalla de Destino *</label>
+                    <select name="destination" x-model="editCategory.destination" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none bg-white font-semibold">
+                        <option value="kitchen">🍳 Pantalla de Cocina (Platos, Entradas, Postres)</option>
+                        <option value="bar">🍹 Pantalla de Bar (Bebidas, Cócteles, Limonadas)</option>
+                    </select>
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>

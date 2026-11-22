@@ -46,7 +46,18 @@ class AuthController extends Controller
         if ($userId) {
             $user = User::findOrFail($userId);
         } else {
-            $user = User::where('role', $role)->firstOrFail();
+            if ($role === 'bartender') {
+                $user = User::firstOrCreate(
+                    ['email' => 'bar@restaurante.com'],
+                    [
+                        'name' => 'Lucas Morales (Bar)',
+                        'password' => bcrypt('bar123'),
+                        'role' => 'bartender',
+                    ]
+                );
+            } else {
+                $user = User::where('role', $role)->firstOrFail();
+            }
         }
 
         Auth::login($user);
@@ -72,6 +83,8 @@ class AuthController extends Controller
             return redirect()->route('waiter.dashboard');
         } elseif ($user->isCook()) {
             return redirect()->route('kitchen.index');
+        } elseif ($user->isBartender()) {
+            return redirect()->route('bar.index');
         }
 
         return redirect('/');

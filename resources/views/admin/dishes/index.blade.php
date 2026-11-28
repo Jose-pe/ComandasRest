@@ -4,7 +4,27 @@
 <div x-data="{
     showCreateModal: false,
     showEditModal: false,
+    currentSignature: null,
     editDish: { id: null, name: '', category_id: '', price: '', description: '', estimated_minutes: 15, is_available: true },
+    init() {
+        this.checkLive(true);
+        setInterval(() => this.checkLive(false), 3000);
+    },
+    async checkLive(isFirst) {
+        if (this.showCreateModal || this.showEditModal) return;
+        try {
+            const res = await fetch('{{ route('admin.api.live') }}');
+            const data = await res.json();
+            if (data.success) {
+                if (isFirst) {
+                    this.currentSignature = data.signature;
+                } else if (this.currentSignature && data.signature !== this.currentSignature) {
+                    this.currentSignature = data.signature;
+                    window.location.reload();
+                }
+            }
+        } catch (e) {}
+    },
     openEdit(dish) {
         this.editDish = {
             id: dish.id,
@@ -22,11 +42,14 @@
     <!-- Header & Action Button -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
         <div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2.5">
                 <span class="text-2xl">📋</span>
                 <h1 class="text-2xl font-black text-slate-900">Carta y Menú del Restaurante</h1>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Tiempo Real
+                </span>
             </div>
-            <p class="text-sm text-slate-500 mt-0.5">Ingresa nuevos platos a la carta, modifica precios y administra la disponibilidad</p>
+            <p class="text-sm text-slate-500 mt-0.5">Ingresa nuevos platos a la carta, modifica precios en Soles (S/.) y administra la disponibilidad</p>
         </div>
         <div>
             <button @click="showCreateModal = true" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-sm shadow-md shadow-amber-500/20 transition cursor-pointer">
@@ -75,7 +98,7 @@
                             <h3 class="text-base font-extrabold text-slate-900 leading-snug">{{ $dish->name }}</h3>
                         </div>
                         <div class="text-right">
-                            <span class="text-lg font-black text-slate-900">${{ number_format($dish->price, 2) }}</span>
+                            <span class="text-lg font-black text-slate-900 font-mono">S/. {{ number_format($dish->price, 2) }}</span>
                         </div>
                     </div>
 
@@ -167,7 +190,7 @@
                         </select>
                     </div>
                     <div>
-                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Precio ($) *</label>
+                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Precio (S/.) *</label>
                         <input type="number" step="0.50" min="0" name="price" required placeholder="35.00" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
                     </div>
                 </div>
@@ -226,7 +249,7 @@
                         </select>
                     </div>
                     <div>
-                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Precio ($) *</label>
+                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Precio (S/.) *</label>
                         <input type="number" step="0.50" min="0" name="price" x-model="editDish.price" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
                     </div>
                 </div>

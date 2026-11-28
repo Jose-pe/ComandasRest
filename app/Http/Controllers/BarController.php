@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
 use App\Models\CancellationLog;
 use App\Models\Category;
 use App\Models\Order;
@@ -35,7 +36,12 @@ class BarController extends Controller
             ->take(12)
             ->get();
 
-        $recentCancellations = CancellationLog::latest()->take(8)->get();
+        // Only show cancellation notices from the last 30 minutes in Bar (they remain permanently in Admin)
+        $recentCancellations = CancellationLog::whereIn('status', [CancellationLog::STATUS_PENDING, CancellationLog::STATUS_APPROVED])
+            ->where('updated_at', '>=', Carbon::now()->subMinutes(30))
+            ->latest('updated_at')
+            ->take(8)
+            ->get();
 
         return view('bar.index', compact('activeOrders', 'dispatchedToday', 'recentCancellations', 'settings'));
     }
@@ -100,20 +106,30 @@ class BarController extends Controller
                 ];
             });
 
-        $cancellations = CancellationLog::latest()->take(8)->get()->map(function (CancellationLog $log) {
-            return [
-                'id' => $log->id,
-                'type' => $log->type,
-                'type_label' => $log->type_label,
-                'order_number' => $log->order_number,
-                'table_name' => $log->table_name,
-                'waiter_name' => $log->waiter_name,
-                'description' => $log->description,
-                'amount' => number_format($log->amount, 2),
-                'reason' => $log->reason,
-                'time' => $log->created_at->format('H:i:s'),
-            ];
-        });
+        $now = Carbon::now();
+        $cancellations = CancellationLog::whereIn('status', [CancellationLog::STATUS_PENDING, CancellationLog::STATUS_APPROVED])
+            ->where('updated_at', '>=', $now->copy()->subMinutes(30))
+            ->latest('updated_at')
+            ->take(8)
+            ->get()
+            ->map(function (CancellationLog $log) use ($now) {
+                $elapsedMin = (int) floor($log->updated_at->diffInSeconds($now) / 60);
+                return [
+                    'id' => $log->id,
+                    'type' => $log->type,
+                    'type_label' => $log->type_label,
+                    'status' => $log->status,
+                    'status_label' => $log->status_label,
+                    'order_number' => $log->order_number,
+                    'table_name' => $log->table_name,
+                    'waiter_name' => $log->waiter_name,
+                    'description' => $log->description,
+                    'amount' => number_format($log->amount, 2),
+                    'reason' => $log->reason,
+                    'time' => $log->updated_at->format('H:i:s'),
+                    'remaining_minutes' => max(1, 30 - $elapsedMin),
+                ];
+            });
 
         return response()->json([
             'success' => true,
@@ -144,6 +160,14 @@ class BarController extends Controller
 
         $order->syncStatusFromItems();
 
+        ActivityLog::record(
+            'despachar_bar',
+            'Bar (KDS)',
+            "Despachó las bebidas/cócteles de la comanda {$order->order_number} ({$order->table_name}) en Bar.",
+            'Order',
+            $order->order_number
+        );
+
         if ($request->wantsJson()) {
             return response()->json([
                 'success' => true,
@@ -168,6 +192,14 @@ class BarController extends Controller
             ]);
 
         $order->syncStatusFromItems();
+
+        ActivityLog::record(
+            'revertir_bar',
+            'Bar (KDS)',
+            "Devolvió las bebidas de la comanda {$order->order_number} ({$order->table_name}) a preparación en Bar.",
+            'Order',
+            $order->order_number
+        );
 
         if ($request->wantsJson()) {
             return response()->json([

@@ -44,11 +44,13 @@ Route::middleware('auth')->group(function () {
         Route::put('/categorias/{category}', [AdminController::class, 'updateCategory'])->name('categories.update');
         Route::delete('/categorias/{category}', [AdminController::class, 'deleteCategory'])->name('categories.delete');
 
-        // Tables Management (Mesas)
+        // Tables Management (Mesas) & Reservations
         Route::get('/mesas', [AdminController::class, 'tables'])->name('tables.index');
         Route::post('/mesas', [AdminController::class, 'storeTable'])->name('tables.store');
         Route::put('/mesas/{table}', [AdminController::class, 'updateTable'])->name('tables.update');
         Route::delete('/mesas/{table}', [AdminController::class, 'deleteTable'])->name('tables.delete');
+        Route::post('/reservas', [AdminController::class, 'storeReservation'])->name('reservations.store');
+        Route::patch('/reservas/{reservation}/estado', [AdminController::class, 'updateReservationStatus'])->name('reservations.status');
 
         // Waiters Management (Mozos)
         Route::get('/mozos', [AdminController::class, 'waiters'])->name('waiters.index');
@@ -64,8 +66,16 @@ Route::middleware('auth')->group(function () {
         Route::get('/comandas', [AdminController::class, 'orders'])->name('orders.index');
         Route::get('/comandas/exportar-excel', [AdminController::class, 'exportOrdersExcel'])->name('orders.export');
 
-        // Cancellations & Deletions Audit Report (Anulaciones reportadas al Administrador)
+        // Cancellations & Deletions Audit & Authorization Report (Anulaciones reportadas al Administrador)
         Route::get('/anulaciones', [AdminController::class, 'cancellations'])->name('cancellations.index');
+        Route::get('/anulaciones/exportar-excel', [AdminController::class, 'exportCancellationsExcel'])->name('cancellations.export');
+        Route::post('/anulaciones/{cancellation}/aprobar', [AdminController::class, 'approveCancellation'])->name('cancellations.approve');
+        Route::post('/anulaciones/{cancellation}/rechazar', [AdminController::class, 'rejectCancellation'])->name('cancellations.reject');
+
+        // System User Activity / Audit Log (Exclusive to Administrator)
+        Route::get('/actividad', [AdminController::class, 'activityLogs'])->name('activity.index');
+        Route::get('/actividad/exportar-excel', [AdminController::class, 'exportActivityLogsExcel'])->name('activity.export');
+
         Route::get('/api/live-data', [AdminController::class, 'apiLiveData'])->name('api.live');
     });
 
@@ -80,21 +90,22 @@ Route::middleware('auth')->group(function () {
         Route::post('/mesa/{table}/cobrar', [WaiterController::class, 'payTableBill'])->name('tables.pay');
         Route::post('/comandas/{order}/cobrar', [WaiterController::class, 'payOrder'])->name('orders.pay');
 
-        // Delete individual dish item & Delete entire order (Reported to Admin + Recalculates total)
+        // Request deletion of individual dish item & entire order (Pending Admin Authorization + Real-Time Notification)
         Route::delete('/comandas/{order}/items/{item}', [WaiterController::class, 'deleteOrderItem'])->name('orders.items.delete');
         Route::delete('/comandas/{order}', [WaiterController::class, 'deleteOrder'])->name('orders.delete');
+        Route::post('/anulaciones/{cancellation}/enterado', [WaiterController::class, 'acknowledgeCancellation'])->name('cancellations.ack');
     });
 
-    // KITCHEN DISPLAY SYSTEM ROUTES (Cook, Bartender and Admin)
-    Route::middleware('role:cook,bartender,admin')->prefix('cocina')->name('kitchen.')->group(function () {
+    // KITCHEN DISPLAY SYSTEM ROUTES (Cook and Admin ONLY - Bar cannot access Kitchen)
+    Route::middleware('role:cook,admin')->prefix('cocina')->name('kitchen.')->group(function () {
         Route::get('/', [KitchenController::class, 'index'])->name('index');
         Route::get('/api/orders', [KitchenController::class, 'apiOrders'])->name('api.orders');
         Route::post('/orders/{order}/despachar', [KitchenController::class, 'dispatchOrder'])->name('orders.dispatch');
         Route::post('/orders/{order}/revertir', [KitchenController::class, 'revertOrder'])->name('orders.revert');
     });
 
-    // BAR DISPLAY SYSTEM ROUTES (Bartender, Cook and Admin)
-    Route::middleware('role:bartender,cook,admin')->prefix('bar')->name('bar.')->group(function () {
+    // BAR DISPLAY SYSTEM ROUTES (Bartender and Admin ONLY - Kitchen cannot access Bar)
+    Route::middleware('role:bartender,admin')->prefix('bar')->name('bar.')->group(function () {
         Route::get('/', [BarController::class, 'index'])->name('index');
         Route::get('/api/orders', [BarController::class, 'apiOrders'])->name('api.orders');
         Route::post('/orders/{order}/despachar', [BarController::class, 'dispatchOrder'])->name('orders.dispatch');

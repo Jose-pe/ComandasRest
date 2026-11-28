@@ -7,6 +7,7 @@
     previousOrderIds: new Set(),
     previousCancellationIds: new Set(),
     soundEnabled: true,
+    processingOrderId: null,
     lastUpdated: '',
     currentTime: '',
     showDispatchedDrawer: false,
@@ -45,7 +46,13 @@
 
     updateClock() {
         const now = new Date();
-        this.currentTime = now.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        this.currentTime = new Intl.DateTimeFormat('es-PE', {
+            timeZone: 'America/Lima',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false
+        }).format(now);
     },
 
     formatTime(seconds) {
@@ -100,6 +107,8 @@
     },
 
     async dispatchOrder(orderId) {
+        if (this.processingOrderId === orderId) return;
+        this.processingOrderId = orderId;
         try {
             const res = await fetch(`/cocina/orders/${orderId}/despachar`, {
                 method: 'POST',
@@ -129,10 +138,14 @@
             }
         } catch (e) {
             alert('Error al despachar comanda. Intenta nuevamente.');
+        } finally {
+            this.processingOrderId = null;
         }
     },
 
     async revertOrder(orderId) {
+        if (this.processingOrderId === orderId) return;
+        this.processingOrderId = orderId;
         try {
             const res = await fetch(`/cocina/orders/${orderId}/revertir`, {
                 method: 'POST',
@@ -149,6 +162,8 @@
             }
         } catch (e) {
             alert('Error al revertir comanda.');
+        } finally {
+            this.processingOrderId = null;
         }
     }
 }" class="space-y-6">
@@ -175,11 +190,13 @@
             </div>
         </div>
 
-        <!-- Controls: Switch to Bar, Sound toggle, Dispatched history drawer, Counter -->
+        <!-- Controls: Switch to Bar (Admin only), Sound toggle, Dispatched history drawer, Counter -->
         <div class="flex flex-wrap items-center gap-3">
-            <a href="{{ route('bar.index') }}" class="px-3.5 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 text-xs font-bold transition">
-                🍹 Ver Pantalla Bar
-            </a>
+            @if(auth()->user()->isAdmin())
+                <a href="{{ route('bar.index') }}" class="px-3.5 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 text-xs font-bold transition">
+                    🍹 Ver Pantalla Bar
+                </a>
+            @endif
 
             <!-- Active Counter Pill -->
             <div class="px-4 py-2 rounded-xl bg-slate-800 border border-slate-700 flex items-center gap-2">
@@ -237,13 +254,15 @@
         </div>
     </div>
 
-    <!-- Real-Time Cancelled Orders & Deleted Dishes Alert Panel -->
+    <!-- Real-Time Cancelled Orders & Deleted Dishes Alert Panel (Auto-disappears after 30 minutes) -->
     <div x-show="cancellations.length > 0" x-cloak class="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 shadow-sm space-y-2.5">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="text-xs font-black uppercase tracking-wider text-rose-800 flex items-center gap-2">
                 <span>🚨</span> Avisos en Tiempo Real: Comandas Anuladas / Platillos Eliminados
             </h3>
-            <span class="text-[11px] font-bold text-rose-600">Actualización automática en vivo</span>
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200">
+                ⏱️ Se ocultan automáticamente a los 30 minutos
+            </span>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
             <template x-for="cancel in cancellations.slice(0, 4)" :key="cancel.id">
@@ -380,9 +399,16 @@
                      }">
                     <button @click="dispatchOrder(order.id)"
                             type="button"
-                            class="w-full py-4 px-4 rounded-2xl font-black text-sm uppercase tracking-wider text-white shadow-lg active:scale-98 transition flex items-center justify-center gap-2 cursor-pointer bg-emerald-600 hover:bg-emerald-700 hover:shadow-emerald-600/30">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
-                        <span>Dar por Despachado</span>
+                            data-no-spinner="true"
+                            :disabled="processingOrderId === order.id"
+                            class="w-full py-4 px-4 rounded-2xl font-black text-sm uppercase tracking-wider text-white shadow-lg active:scale-98 transition flex items-center justify-center gap-2 cursor-pointer bg-emerald-600 hover:bg-emerald-700 hover:shadow-emerald-600/30 disabled:opacity-75">
+                        <template x-if="processingOrderId === order.id">
+                            <svg class="w-5 h-5 animate-spin text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                        </template>
+                        <template x-if="processingOrderId !== order.id">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+                        </template>
+                        <span x-text="processingOrderId === order.id ? 'Despachando...' : 'Dar por Despachado'"></span>
                     </button>
                 </div>
 

@@ -5,7 +5,7 @@
     restaurantName: '{{ addslashes($settings->restaurant_name) }}',
     yellowMinutes: {{ $settings->timer_yellow_minutes }},
     redMinutes: {{ $settings->timer_red_minutes }},
-}" class="max-w-4xl mx-auto space-y-6">
+}" class="w-full space-y-6">
 
     <!-- Header bar -->
     <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
@@ -14,9 +14,14 @@
                 🚦
             </div>
             <div>
-                <h1 class="text-2xl font-black text-slate-900">Configuración del Semáforo de Cocina</h1>
+                <div class="flex items-center gap-2.5">
+                    <h1 class="text-2xl font-black text-slate-900">Configuración del Semáforo de Cocina</h1>
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Tiempo Real
+                    </span>
+                </div>
                 <p class="text-sm text-slate-500 mt-0.5">
-                    Modifica los umbrales de minutos para el cambio de color de las comandas en la pantalla de cocina (KDS).
+                    Modifica los umbrales de minutos para el cambio de color de las comandas en la pantalla de cocina y bar (KDS) en tiempo real.
                 </p>
             </div>
         </div>

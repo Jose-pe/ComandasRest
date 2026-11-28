@@ -4,7 +4,27 @@
 <div x-data="{
     showCreateModal: false,
     showEditModal: false,
+    currentSignature: null,
     editCategory: { id: null, name: '', icon: '🍽️', destination: 'kitchen', sort_order: 0 },
+    init() {
+        this.checkLive(true);
+        setInterval(() => this.checkLive(false), 3000);
+    },
+    async checkLive(isFirst) {
+        if (this.showCreateModal || this.showEditModal) return;
+        try {
+            const res = await fetch('{{ route('admin.api.live') }}');
+            const data = await res.json();
+            if (data.success) {
+                if (isFirst) {
+                    this.currentSignature = data.signature;
+                } else if (this.currentSignature && data.signature !== this.currentSignature) {
+                    this.currentSignature = data.signature;
+                    window.location.reload();
+                }
+            }
+        } catch (e) {}
+    },
     openEdit(cat) {
         this.editCategory = {
             id: cat.id,
@@ -19,9 +39,12 @@
 
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
         <div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2.5">
                 <span class="text-2xl">🏷️</span>
                 <h1 class="text-2xl font-black text-slate-900">Categorías de la Carta (Cocina y Bar)</h1>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Tiempo Real
+                </span>
             </div>
             <p class="text-sm text-slate-500 mt-0.5">Define si los productos de cada categoría se envían a la pantalla de <strong>Cocina (🍳)</strong> o a la pantalla de <strong>Bar (🍹)</strong></p>
         </div>

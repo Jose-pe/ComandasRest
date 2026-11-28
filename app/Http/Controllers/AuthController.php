@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -28,7 +29,18 @@ class AuthController extends Controller
 
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
             $request->session()->regenerate();
-            return $this->redirectBasedOnRole(Auth::user());
+            $user = Auth::user();
+
+            ActivityLog::record(
+                'iniciar_sesion',
+                'Autenticación',
+                "El usuario {$user->name} ({$user->email}) inició sesión en el sistema.",
+                'User',
+                $user->email,
+                $user
+            );
+
+            return $this->redirectBasedOnRole($user);
         }
 
         return back()->withErrors([
@@ -63,11 +75,32 @@ class AuthController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
+        ActivityLog::record(
+            'iniciar_sesion',
+            'Autenticación',
+            "El usuario {$user->name} ({$user->email}) ingresó al sistema.",
+            'User',
+            $user->email,
+            $user
+        );
+
         return $this->redirectBasedOnRole($user);
     }
 
     public function logout(Request $request)
     {
+        $user = Auth::user();
+        if ($user) {
+            ActivityLog::record(
+                'cerrar_sesion',
+                'Autenticación',
+                "El usuario {$user->name} ({$user->email}) cerró su sesión en el sistema.",
+                'User',
+                $user->email,
+                $user
+            );
+        }
+
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

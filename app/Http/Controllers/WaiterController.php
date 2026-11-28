@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
 use App\Models\CancellationLog;
 use App\Models\Category;
 use App\Models\DiningTable;
 use App\Models\Dish;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\TableReservation;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -17,9 +19,13 @@ class WaiterController extends Controller
 {
     public function dashboard()
     {
+        // Sync reservation 20-minute windows dynamically
+        DiningTable::syncAllReservationWindows();
+
         $tables = DiningTable::with([
             'activeOrders.user',
             'activeOrders.items',
+            'activeReservation',
         ])->get();
 
         // 3 States counters for this waiter
@@ -36,9 +42,24 @@ class WaiterController extends Controller
             ->whereDate('paid_at', Carbon::today())
             ->count();
 
-        $recentCancellations = CancellationLog::where('user_id', Auth::id())
+        // Pending and recently resolved cancellation requests for this waiter
+        $myPendingCancellations = CancellationLog::where('user_id', Auth::id())
+            ->where('status', CancellationLog::STATUS_PENDING)
             ->latest()
-            ->take(5)
+            ->get();
+
+        $myResolvedCancellations = CancellationLog::where('user_id', Auth::id())
+            ->whereIn('status', [CancellationLog::STATUS_APPROVED, CancellationLog::STATUS_REJECTED])
+            ->where('waiter_ack', false)
+            ->latest('resolved_at')
+            ->get();
+
+        // Reservations list also available for waiters in real time
+        $reservationsList = TableReservation::with('table')
+            ->orderByRaw("CASE WHEN status = 'reserved' THEN 0 WHEN status = 'seated' THEN 1 ELSE 2 END")
+            ->orderBy('reservation_date', 'asc')
+            ->orderBy('reservation_time', 'asc')
+            ->take(25)
             ->get();
 
         return view('waiter.dashboard', compact(
@@ -46,29 +67,52 @@ class WaiterController extends Controller
             'myCookingOrdersCount',
             'myReadyOrdersCount',
             'myPaidOrdersCount',
-            'recentCancellations'
+            'myPendingCancellations',
+            'myResolvedCancellations',
+            'reservationsList'
         ));
     }
 
     /**
      * Real-time API for Waiter panels (Mesas, Mis Comandas, Cuenta Unificada).
-     * Allows all waiter screens to stay synchronized in real time.
+     * Allows all waiter screens to stay synchronized in real time, including Admin approval/rejection decisions.
      */
     public function apiLiveStatus(Request $request)
     {
+        DiningTable::syncAllReservationWindows();
+
         $user = Auth::user();
 
-        $tables = DiningTable::with(['activeOrders.user', 'activeOrders.items'])->get()->map(function (DiningTable $t) use ($user) {
+        $tables = DiningTable::with(['activeOrders.user', 'activeOrders.items', 'activeReservation'])->get()->map(function (DiningTable $t) use ($user) {
             $owner = $t->current_waiter;
+            $res = $t->activeReservation;
+            $seatedRes = $t->current_seated_reservation;
             return [
                 'id' => $t->id,
                 'table_number' => $t->table_number,
                 'capacity' => $t->capacity,
                 'status' => $t->status,
+                'is_blocked_by_reservation' => $t->isBlockedByReservation(),
                 'active_orders_count' => $t->activeOrders->count(),
                 'active_orders_total' => (float) $t->active_orders_total,
                 'can_manage' => $t->canBeManagedBy($user),
                 'owner_name' => $owner ? $owner->name : null,
+                'active_reservation' => $res ? [
+                    'id' => $res->id,
+                    'customer_name' => $res->customer_name,
+                    'reservation_date' => $res->reservation_date,
+                    'reservation_time' => $res->reservation_time,
+                    'guests_count' => $res->guests_count,
+                    'is_blocking' => $res->isWithinBlockingWindow(),
+                ] : null,
+                'seated_reservation' => $seatedRes ? [
+                    'id' => $seatedRes->id,
+                    'customer_name' => $seatedRes->customer_name,
+                    'customer_phone' => $seatedRes->customer_phone,
+                    'reservation_date' => $seatedRes->reservation_date,
+                    'reservation_time' => $seatedRes->reservation_time,
+                    'guests_count' => $seatedRes->guests_count,
+                ] : null,
                 'order_numbers' => $t->activeOrders->map(fn($o) => [
                     'order_number' => $o->order_number,
                     'status' => $o->status,
@@ -89,7 +133,6 @@ class WaiterController extends Controller
             ->whereDate('paid_at', Carbon::today())
             ->count();
 
-        // Signature of current orders, items, tables, and cancellations to trigger seamless reactive updates
         $myOrdersSnapshot = Order::with('items')
             ->where('user_id', $user->id)
             ->latest('updated_at')
@@ -109,12 +152,57 @@ class WaiterController extends Controller
                 ];
             });
 
-        $cancellationsCount = CancellationLog::count();
+        $myPendingCancellations = CancellationLog::where('user_id', $user->id)
+            ->where('status', CancellationLog::STATUS_PENDING)
+            ->latest()
+            ->get()
+            ->map(fn(CancellationLog $c) => [
+                'id' => $c->id,
+                'type' => $c->type,
+                'type_label' => $c->type_label,
+                'order_number' => $c->order_number,
+                'table_name' => $c->table_name,
+                'description' => $c->description,
+                'reason' => $c->reason,
+                'status' => $c->status,
+                'time' => $c->created_at->format('H:i:s'),
+            ]);
+
+        $myResolvedCancellations = CancellationLog::where('user_id', $user->id)
+            ->whereIn('status', [CancellationLog::STATUS_APPROVED, CancellationLog::STATUS_REJECTED])
+            ->where('waiter_ack', false)
+            ->latest('resolved_at')
+            ->get()
+            ->map(fn(CancellationLog $c) => [
+                'id' => $c->id,
+                'type' => $c->type,
+                'type_label' => $c->type_label,
+                'order_number' => $c->order_number,
+                'table_name' => $c->table_name,
+                'description' => $c->description,
+                'reason' => $c->reason,
+                'status' => $c->status,
+                'status_label' => $c->status_label,
+                'admin_notes' => $c->admin_notes,
+                'resolved_time' => $c->resolved_at ? $c->resolved_at->format('H:i:s') : $c->updated_at->format('H:i:s'),
+            ]);
+
+        $reservationsSnapshot = TableReservation::latest('updated_at')
+            ->take(20)
+            ->get()
+            ->map(fn(TableReservation $r) => [
+                'id' => $r->id,
+                'status' => $r->status,
+                'is_blocking' => $r->isWithinBlockingWindow(),
+                'updated_at' => $r->updated_at?->timestamp,
+            ]);
 
         $signature = md5(json_encode([
             'tables' => $tables,
             'orders' => $myOrdersSnapshot,
-            'cancellations' => $cancellationsCount,
+            'pending_cancellations' => $myPendingCancellations,
+            'resolved_cancellations' => $myResolvedCancellations,
+            'reservations' => $reservationsSnapshot,
         ]));
 
         return response()->json([
@@ -127,15 +215,26 @@ class WaiterController extends Controller
             ],
             'tables' => $tables,
             'orders_snapshot' => $myOrdersSnapshot,
+            'pending_cancellations' => $myPendingCancellations,
+            'resolved_cancellations' => $myResolvedCancellations,
+            'reservations' => $reservationsSnapshot,
         ]);
     }
 
     /**
      * View to take a new order or add more orders to the same table.
-     * Enforces that each waiter can only add orders to their own active tables.
+     * Enforces exclusive waiter ownership AND 20-minute reservation blocking rule.
      */
     public function createOrder(Request $request, DiningTable $table)
     {
+        $table->syncAvailability();
+
+        if ($table->isBlockedByReservation() && ! Auth::user()->isAdmin() && ! $table->activeOrders()->exists()) {
+            $res = $table->activeReservation;
+            return redirect()->route('waiter.dashboard')
+                ->with('error', "Mesa bloqueada por reserva: La {$table->table_number} está reservada para {$res->customer_name} ({$res->reservation_date} {$res->reservation_time}). Bloqueo activo 20 minutos antes de la reserva.");
+        }
+
         if (! $table->canBeManagedBy(Auth::user())) {
             $ownerName = $table->current_waiter ? $table->current_waiter->name : 'otro mozo';
             return redirect()->route('waiter.dashboard')
@@ -146,7 +245,6 @@ class WaiterController extends Controller
             $q->where('is_available', true);
         }])->orderBy('sort_order')->get();
 
-        // Active orders already existing on this table
         $existingOrders = $table->activeOrders()->with('items')->get();
         $accumulatedTotal = $table->active_orders_total;
 
@@ -154,8 +252,7 @@ class WaiterController extends Controller
     }
 
     /**
-     * Store new order for a table (can be the first or an additional order for the same table).
-     * Separates items automatically between Cocina ('kitchen') and Bar ('bar') while keeping the same comanda.
+     * Store new order for a table.
      */
     public function storeOrder(Request $request)
     {
@@ -169,8 +266,14 @@ class WaiterController extends Controller
         ]);
 
         $table = DiningTable::findOrFail($validated['table_id']);
+        $table->syncAvailability();
 
-        // Enforce exclusive waiter ownership
+        if ($table->isBlockedByReservation() && ! Auth::user()->isAdmin() && ! $table->activeOrders()->exists()) {
+            $res = $table->activeReservation;
+            return redirect()->route('waiter.dashboard')
+                ->with('error', "No puedes abrir la {$table->table_number} porque está bloqueada por la reserva de {$res->customer_name} (20 minutos antes de la hora de reserva).");
+        }
+
         if (! $table->canBeManagedBy(Auth::user())) {
             $ownerName = $table->current_waiter ? $table->current_waiter->name : 'otro mozo';
             return redirect()->route('waiter.dashboard')
@@ -178,11 +281,9 @@ class WaiterController extends Controller
         }
 
         $order = DB::transaction(function () use ($validated, $table) {
-            // Generate sequential order code
             $nextId = (Order::max('id') ?? 0) + 1;
             $orderCode = 'CMD-' . str_pad($nextId, 3, '0', STR_PAD_LEFT);
 
-            // New order starts in "En curso / En Cocina" (cooking)
             $order = Order::create([
                 'order_number' => $orderCode,
                 'dining_table_id' => $table->id,
@@ -197,23 +298,28 @@ class WaiterController extends Controller
 
             foreach ($validated['items'] as $itemData) {
                 $dish = Dish::with('category')->findOrFail($itemData['dish_id']);
-                $subtotal = $dish->price * $itemData['quantity'];
+                $qty = max(1, (int) $itemData['quantity']);
+                $subtotal = $dish->price * $qty;
                 $total += $subtotal;
 
                 $destination = $dish->category
                     ? ($dish->category->destination ?: Category::detectDestinationFromName($dish->category->name))
                     : Category::detectDestinationFromName($dish->name);
 
-                OrderItem::create([
-                    'order_id' => $order->id,
-                    'dish_id' => $dish->id,
-                    'dish_name' => $dish->name,
-                    'destination' => $destination,
-                    'price' => $dish->price,
-                    'quantity' => $itemData['quantity'],
-                    'notes' => $itemData['notes'] ?? null,
-                    'status' => 'pending',
-                ]);
+                // Requirement: "en la pantalla de mozos en comandas tendra que listarse cada plato por separado,
+                // para asi poder eliminar 1x plato en lugar de 2x platos"
+                for ($i = 0; $i < $qty; $i++) {
+                    OrderItem::create([
+                        'order_id' => $order->id,
+                        'dish_id' => $dish->id,
+                        'dish_name' => $dish->name,
+                        'destination' => $destination,
+                        'price' => $dish->price,
+                        'quantity' => 1,
+                        'notes' => $itemData['notes'] ?? null,
+                        'status' => 'pending',
+                    ]);
+                }
             }
 
             $order->total = $total;
@@ -227,9 +333,18 @@ class WaiterController extends Controller
         });
 
         $newTableTotal = number_format($table->fresh()->active_orders_total, 2);
+        $orderFormattedTotal = number_format((float) $order->total, 2);
+
+        ActivityLog::record(
+            'crear_comanda',
+            'Comandas',
+            "Registró la comanda {$order->order_number} en {$table->table_number} por S/. {$orderFormattedTotal} (Total acumulado mesa: S/. {$newTableTotal}).",
+            'Order',
+            $order->order_number
+        );
 
         return redirect()->route('waiter.my-orders')
-            ->with('success', "¡Comanda {$order->order_number} enviada en tiempo real a Cocina/Bar! Total acumulado de la {$table->table_number}: \${$newTableTotal}.");
+            ->with('success', "¡Comanda {$order->order_number} enviada en tiempo real a Cocina/Bar! Total acumulado de la {$table->table_number}: S/. {$newTableTotal}.");
     }
 
     /**
@@ -237,10 +352,12 @@ class WaiterController extends Controller
      */
     public function myOrders(Request $request)
     {
+        DiningTable::syncAllReservationWindows();
+
         $status = $request->get('status', 'active');
 
-        $query = Order::with(['items.dish', 'table'])
-            ->where('user_id', Auth::id()); // Strictly waiter's own orders
+        $query = Order::with(['items.dish', 'items.pendingCancellation', 'pendingCancellation', 'table'])
+            ->where('user_id', Auth::id());
 
         if ($status === 'active') {
             $query->whereIn('status', [Order::STATUS_COOKING, Order::STATUS_READY]);
@@ -254,23 +371,33 @@ class WaiterController extends Controller
 
         $orders = $query->latest()->paginate(15)->withQueryString();
 
-        // Tables with active orders belonging strictly to this waiter
         $myActiveTables = DiningTable::whereHas('activeOrders', function ($q) {
             $q->where('user_id', Auth::id());
         })->with(['activeOrders.items'])->get();
 
-        // Recent cancellations made by this waiter
-        $myRecentCancellations = CancellationLog::where('user_id', Auth::id())
+        // Pending and resolved cancellation requests for real-time feedback to the waiter
+        $myPendingCancellations = CancellationLog::where('user_id', Auth::id())
+            ->where('status', CancellationLog::STATUS_PENDING)
             ->latest()
-            ->take(5)
             ->get();
 
-        return view('waiter.my-orders', compact('orders', 'status', 'myActiveTables', 'myRecentCancellations'));
+        $myResolvedCancellations = CancellationLog::where('user_id', Auth::id())
+            ->whereIn('status', [CancellationLog::STATUS_APPROVED, CancellationLog::STATUS_REJECTED])
+            ->where('waiter_ack', false)
+            ->latest('resolved_at')
+            ->get();
+
+        return view('waiter.my-orders', compact(
+            'orders',
+            'status',
+            'myActiveTables',
+            'myPendingCancellations',
+            'myResolvedCancellations'
+        ));
     }
 
     /**
      * Unified table bill view.
-     * Enforces that only the owner waiter (or admin) can view and charge the table.
      */
     public function showTableBill(DiningTable $table)
     {
@@ -279,7 +406,7 @@ class WaiterController extends Controller
                 ->with('error', "No tienes permiso para ver o cobrar la cuenta de la {$table->table_number} porque pertenece a otro mozo.");
         }
 
-        $activeOrdersQuery = $table->activeOrders()->with(['items.dish', 'user']);
+        $activeOrdersQuery = $table->activeOrders()->with(['items.dish', 'items.pendingCancellation', 'pendingCancellation', 'user']);
         if (! Auth::user()->isAdmin()) {
             $activeOrdersQuery->where('user_id', Auth::id());
         }
@@ -290,7 +417,6 @@ class WaiterController extends Controller
             return redirect()->route('waiter.dashboard')->with('error', "La {$table->table_number} no tiene comandas activas pendientes de cobro.");
         }
 
-        // Consolidated dishes across all orders for this table
         $consolidatedDishes = [];
         $grandTotal = 0;
 
@@ -316,12 +442,29 @@ class WaiterController extends Controller
             }
         }
 
-        return view('waiter.table-bill', compact('table', 'activeOrders', 'consolidatedDishes', 'grandTotal'));
+        $myPendingCancellations = CancellationLog::where('user_id', Auth::id())
+            ->where('status', CancellationLog::STATUS_PENDING)
+            ->latest()
+            ->get();
+
+        $myResolvedCancellations = CancellationLog::where('user_id', Auth::id())
+            ->whereIn('status', [CancellationLog::STATUS_APPROVED, CancellationLog::STATUS_REJECTED])
+            ->where('waiter_ack', false)
+            ->latest('resolved_at')
+            ->get();
+
+        return view('waiter.table-bill', compact(
+            'table',
+            'activeOrders',
+            'consolidatedDishes',
+            'grandTotal',
+            'myPendingCancellations',
+            'myResolvedCancellations'
+        ));
     }
 
     /**
      * Unifies and charges all active orders of the table, and marks table as available (libre).
-     * Enforces exclusive waiter ownership.
      */
     public function payTableBill(Request $request, DiningTable $table)
     {
@@ -345,24 +488,39 @@ class WaiterController extends Controller
         $orderCodes = [];
 
         DB::transaction(function () use ($activeOrders, $table, &$totalPaid, &$orderCodes) {
+            $paidTimestamp = Carbon::now();
+
             foreach ($activeOrders as $order) {
-                $order->status = Order::STATUS_PAID; // "Cobradas"
-                $order->paid_at = Carbon::now();
+                $order->status = Order::STATUS_PAID;
+                $order->paid_at = $paidTimestamp;
                 $order->save();
 
                 $totalPaid += $order->total;
                 $orderCodes[] = $order->order_number;
             }
 
-            // CRITICAL REQUIREMENT: Mesa solo queda libre cuando el mozo haya cobrado
+            // Ensure any seated reservation on this table has resolved_at strictly before paid_at so its ficha closes upon payment
+            $table->reservations()
+                ->where('status', TableReservation::STATUS_SEATED)
+                ->where('resolved_at', '>=', $paidTimestamp)
+                ->update(['resolved_at' => $paidTimestamp->copy()->subSecond()]);
+
             $table->syncAvailability();
         });
 
         $ordersList = implode(', ', $orderCodes);
         $formattedTotal = number_format($totalPaid, 2);
 
+        ActivityLog::record(
+            'cobrar_cuenta_mesa',
+            'Comandas',
+            "Cobró la cuenta unificada de {$table->table_number} ({$ordersList}) por S/. {$formattedTotal} y liberó la mesa.",
+            'DiningTable',
+            $table->table_number
+        );
+
         return redirect()->route('waiter.dashboard')
-            ->with('success', "¡Cuenta unificada de la {$table->table_number} cobrada exitosamente por un total de \${$formattedTotal} ({$ordersList})! La mesa ha quedado libre.");
+            ->with('success', "¡Cuenta unificada de la {$table->table_number} cobrada exitosamente por un total de S/. {$formattedTotal} ({$ordersList})! La mesa ha quedado libre.");
     }
 
     /**
@@ -374,11 +532,25 @@ class WaiterController extends Controller
             abort(403, 'No puedes cobrar una comanda que no te pertenece.');
         }
 
+        $paidTimestamp = Carbon::now();
         $order->status = Order::STATUS_PAID;
-        $order->paid_at = Carbon::now();
+        $order->paid_at = $paidTimestamp;
         $order->save();
 
+        ActivityLog::record(
+            'cobrar_comanda',
+            'Comandas',
+            "Cobró la comanda {$order->order_number} ({$order->table_name}) por S/. " . number_format((float) $order->total, 2) . ".",
+            'Order',
+            $order->order_number
+        );
+
         if ($order->table) {
+            $order->table->reservations()
+                ->where('status', TableReservation::STATUS_SEATED)
+                ->where('resolved_at', '>=', $paidTimestamp)
+                ->update(['resolved_at' => $paidTimestamp->copy()->subSecond()]);
+
             $order->table->syncAvailability();
             if ($order->table->status === 'available') {
                 return back()->with('success', "¡Comanda {$order->order_number} cobrada! La {$order->table->table_number} no tiene más pedidos y ha quedado libre.");
@@ -390,12 +562,13 @@ class WaiterController extends Controller
 
     /**
      * Requirement:
-     * "cada moso que anule una comanda o elimine un plato deba ingresar una justuficacion de por que esta eliminando el plato o anulando la comanda"
+     * "ahora para que una comanda o plato se elimine de la comanda, el Administrador deberá autorizar la eliminacion de ese plato o comanda en tiempo real
+     *  ademas al mozo le debera aparecer un mensaje de que su comanda esta siendo analizada por el Administrador"
      */
     public function deleteOrderItem(Request $request, Order $order, OrderItem $item)
     {
         if ((int) $order->user_id !== (int) Auth::id() && ! Auth::user()->isAdmin()) {
-            abort(403, 'Solo puedes modificar o eliminar platos de tus propias comandas.');
+            abort(403, 'Solo puedes solicitar la eliminación de platos de tus propias comandas.');
         }
 
         if ((int) $item->order_id !== (int) $order->id) {
@@ -409,21 +582,43 @@ class WaiterController extends Controller
         $validated = $request->validate([
             'reason' => ['required', 'string', 'min:3', 'max:500'],
         ], [
-            'reason.required' => 'Debes ingresar una justificación obligatoria de por qué estás eliminando el plato.',
+            'reason.required' => 'Debes ingresar una justificación obligatoria de por qué estás solicitando eliminar el plato.',
             'reason.min' => 'La justificación debe tener al menos 3 caracteres.',
         ]);
 
         $reason = trim($validated['reason']);
-        $dishName = $item->dish_name;
-        $itemQuantity = $item->quantity;
-        $deductedAmount = (float) ($item->price * $item->quantity);
-        $orderNumber = $order->order_number;
-        $table = $order->table;
 
-        DB::transaction(function () use ($order, $item, $reason, $dishName, $itemQuantity, $deductedAmount) {
-            // 1. Report to Administrator, Kitchen and Bar via CancellationLog
-            CancellationLog::create([
+        // If an item record had quantity > 1, split 1x unit off so only 1x dish is requested for deletion
+        if ($item->quantity > 1) {
+            $item->quantity = $item->quantity - 1;
+            $item->save();
+
+            $item = OrderItem::create([
+                'order_id' => $order->id,
+                'dish_id' => $item->dish_id,
+                'dish_name' => $item->dish_name,
+                'destination' => $item->destination,
+                'price' => $item->price,
+                'quantity' => 1,
+                'notes' => $item->notes,
+                'status' => $item->status,
+            ]);
+        }
+
+        $dishName = $item->dish_name;
+        $itemQuantity = 1;
+        $deductedAmount = (float) $item->price;
+        $orderNumber = $order->order_number;
+
+        // Create or update a PENDING authorization request for the Administrator
+        CancellationLog::updateOrCreate(
+            [
                 'type' => 'item',
+                'order_id' => $order->id,
+                'order_item_id' => $item->id,
+                'status' => CancellationLog::STATUS_PENDING,
+            ],
+            [
                 'order_number' => $order->order_number,
                 'table_name' => $order->table_name,
                 'user_id' => Auth::id(),
@@ -432,59 +627,49 @@ class WaiterController extends Controller
                 'quantity' => $itemQuantity,
                 'amount' => $deductedAmount,
                 'reason' => $reason,
-            ]);
+                'waiter_ack' => false,
+            ]
+        );
 
-            // 2. Delete the item
-            $item->delete();
-
-            // 3. Check if order still has items or if it became empty
-            if ($order->items()->count() === 0) {
-                $order->delete();
-            } else {
-                // Recalculate order total and sync status
-                $order->recalculateTotal();
-                $order->syncStatusFromItems();
-            }
-
-            // 4. Sync table availability and recalculate table totals
-            if ($order->table) {
-                $order->table->syncAvailability();
-            }
-        });
-
-        $newTableTotal = $table ? number_format($table->fresh()->active_orders_total, 2) : '0.00';
+        ActivityLog::record(
+            'solicitar_eliminacion_plato',
+            'Eliminaciones',
+            "Solicitó eliminar '1x {$dishName}' (S/. " . number_format($deductedAmount, 2) . ") de la comanda {$orderNumber} ({$order->table_name}). Motivo: \"{$reason}\".",
+            'OrderItem',
+            $orderNumber
+        );
 
         return back()->with(
             'success',
-            "Plato '{$itemQuantity}x {$dishName}' eliminado de {$orderNumber} (Justificación: \"{$reason}\"). Reportado en tiempo real. Nuevo total de la mesa: \${$newTableTotal}."
+            "⏳ Tu solicitud para eliminar '{$itemQuantity}x {$dishName}' de la comanda {$orderNumber} está siendo analizada por el Administrador. Se te notificará en tiempo real en cuanto sea Aprobada o Rechazada."
         );
     }
 
     /**
      * Requirement:
-     * "cada moso que anule una comanda o elimine un plato deba ingresar una justuficacion de por que esta eliminando el plato o anulando la comanda"
+     * "ahora para que una comanda o plato se elimine de la comanda, el Administrador deberá autorizar la eliminacion de ese plato o comanda en tiempo real
+     *  ademas al mozo le debera aparecer un mensaje de que su comanda esta siendo analizada por el Administrador"
      */
     public function deleteOrder(Request $request, Order $order)
     {
         if ((int) $order->user_id !== (int) Auth::id() && ! Auth::user()->isAdmin()) {
-            abort(403, 'Solo puedes anular o eliminar tus propias comandas.');
+            abort(403, 'Solo puedes solicitar la anulación de tus propias comandas.');
         }
 
         if ($order->status === Order::STATUS_PAID) {
-            return back()->with('error', 'No se puede eliminar una comanda que ya fue cobrada.');
+            return back()->with('error', 'No se puede anular una comanda que ya fue cobrada.');
         }
 
         $validated = $request->validate([
             'reason' => ['required', 'string', 'min:3', 'max:500'],
         ], [
-            'reason.required' => 'Debes ingresar una justificación obligatoria de por qué estás anulando la comanda.',
+            'reason.required' => 'Debes ingresar una justificación obligatoria de por qué estás solicitando anular la comanda.',
             'reason.min' => 'La justificación debe tener al menos 3 caracteres.',
         ]);
 
         $reason = trim($validated['reason']);
         $orderNumber = $order->order_number;
         $tableName = $order->table_name;
-        $table = $order->table;
 
         $dishesSummary = $order->items->map(function ($i) {
             return "{$i->quantity}x {$i->dish_name}";
@@ -493,40 +678,56 @@ class WaiterController extends Controller
         $totalQty = (int) ($order->items->sum('quantity') ?: 1);
         $deductedAmount = (float) $order->total;
 
-        DB::transaction(function () use ($order, $table, $orderNumber, $tableName, $dishesSummary, $totalQty, $deductedAmount, $reason) {
-            // 1. Report to Administrator, Kitchen and Bar via CancellationLog
-            CancellationLog::create([
+        // Create or update a PENDING authorization request for the Administrator
+        CancellationLog::updateOrCreate(
+            [
                 'type' => 'order',
+                'order_id' => $order->id,
+                'status' => CancellationLog::STATUS_PENDING,
+            ],
+            [
                 'order_number' => $orderNumber,
                 'table_name' => $tableName,
                 'user_id' => Auth::id(),
                 'waiter_name' => Auth::user()->name,
-                'description' => "Comanda entera anulada ({$dishesSummary})",
+                'description' => "Comanda entera ({$dishesSummary})",
                 'quantity' => $totalQty,
                 'amount' => $deductedAmount,
                 'reason' => $reason,
-            ]);
+                'waiter_ack' => false,
+            ]
+        );
 
-            // 2. Delete the entire order (cascade deletes its items)
-            $order->delete();
-
-            // 3. Sync table status (frees the table if no other active orders remain)
-            if ($table) {
-                $table->syncAvailability();
-            }
-        });
-
-        $newTableTotal = $table ? number_format($table->fresh()->active_orders_total, 2) : '0.00';
-
-        // If the table has no more active orders and the user was on the table-bill screen, redirect to my-orders
-        if ($table && $table->fresh()->active_orders_count === 0) {
-            return redirect()->route('waiter.my-orders')
-                ->with('success', "Comanda {$orderNumber} anulada por completo (Justificación: \"{$reason}\"). La {$tableName} ha quedado libre.");
-        }
+        ActivityLog::record(
+            'solicitar_anulacion_comanda',
+            'Eliminaciones',
+            "Solicitó anular la comanda completa {$orderNumber} ({$tableName}) por S/. " . number_format($deductedAmount, 2) . ". Motivo: \"{$reason}\".",
+            'Order',
+            $orderNumber
+        );
 
         return back()->with(
             'success',
-            "Comanda {$orderNumber} anulada por completo (Justificación: \"{$reason}\"). Nuevo total acumulado de la {$tableName}: \${$newTableTotal}."
+            "⏳ Tu comanda {$orderNumber} está siendo analizada por el Administrador para su anulación. Recibirás la respuesta (Aprobada o Rechazada) inmediatamente en tiempo real."
         );
+    }
+
+    /**
+     * Waiter acknowledges the real-time notification of the Admin's decision (Approved or Rejected).
+     */
+    public function acknowledgeCancellation(Request $request, CancellationLog $cancellation)
+    {
+        if ((int) $cancellation->user_id !== (int) Auth::id() && ! Auth::user()->isAdmin()) {
+            abort(403);
+        }
+
+        $cancellation->waiter_ack = true;
+        $cancellation->save();
+
+        if ($request->wantsJson()) {
+            return response()->json(['success' => true]);
+        }
+
+        return back();
     }
 }

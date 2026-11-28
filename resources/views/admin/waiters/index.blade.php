@@ -4,7 +4,27 @@
 <div x-data="{
     showCreateModal: false,
     showEditModal: false,
+    currentSignature: null,
     editWaiter: { id: null, name: '', email: '' },
+    init() {
+        this.checkLive(true);
+        setInterval(() => this.checkLive(false), 3000);
+    },
+    async checkLive(isFirst) {
+        if (this.showCreateModal || this.showEditModal) return;
+        try {
+            const res = await fetch('{{ route('admin.api.live') }}');
+            const data = await res.json();
+            if (data.success) {
+                if (isFirst) {
+                    this.currentSignature = data.signature;
+                } else if (this.currentSignature && data.signature !== this.currentSignature) {
+                    this.currentSignature = data.signature;
+                    window.location.reload();
+                }
+            }
+        } catch (e) {}
+    },
     openEdit(w) {
         this.editWaiter = { id: w.id, name: w.name, email: w.email };
         this.showEditModal = true;
@@ -14,11 +34,14 @@
     <!-- Header bar -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
         <div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2.5">
                 <span class="text-2xl">👥</span>
                 <h1 class="text-2xl font-black text-slate-900">Gestión del Personal de Mozos</h1>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Tiempo Real
+                </span>
             </div>
-            <p class="text-sm text-slate-500 mt-0.5">Registra nuevos mozos, actualiza sus credenciales y gestiona sus accesos</p>
+            <p class="text-sm text-slate-500 mt-0.5">Registra nuevos mozos, actualiza sus credenciales y monitorea sus comandas y ventas en vivo</p>
         </div>
         <div>
             <button @click="showCreateModal = true" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-sm shadow-md transition cursor-pointer">
@@ -59,16 +82,16 @@
                         </div>
                         <div class="bg-emerald-50 p-2 rounded-xl">
                             <span class="block text-[10px] uppercase font-bold text-emerald-600">Ventas</span>
-                            <span class="text-base font-black text-emerald-700">${{ number_format($waiter->total_sales ?? 0, 0) }}</span>
+                            <span class="text-sm font-black text-emerald-700 font-mono">S/. {{ number_format($waiter->total_sales ?? 0, 2) }}</span>
                         </div>
                     </div>
                 </div>
 
                 <!-- Card Actions -->
                 <div class="pt-2 flex items-center justify-between text-xs">
-                    <a href="{{ route('quick.login', ['role' => 'waiter', 'user_id' => $waiter->id]) }}" class="text-xs text-amber-600 hover:text-amber-700 font-bold flex items-center gap-1">
-                        <span>📱 Probar Vista</span> &rarr;
-                    </a>
+                    <span class="text-xs text-emerald-700 font-bold flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Personal Activo
+                    </span>
 
                     <div class="flex items-center gap-1.5">
                         <button @click="openEdit({{ json_encode($waiter) }})" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition">

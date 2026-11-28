@@ -68,6 +68,49 @@
         </div>
     </div>
 
+    <!-- REAL-TIME NOTIFICATIONS FROM ADMINISTRATOR: APPROVED OR REJECTED DELETION REQUESTS -->
+    @if(isset($myResolvedCancellations) && $myResolvedCancellations->isNotEmpty())
+        <div class="space-y-2.5">
+            @foreach($myResolvedCancellations as $resLog)
+                @php
+                    $isApproved = $resLog->status === 'approved';
+                @endphp
+                <div class="p-4 rounded-2xl border-2 shadow-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 {{ $isApproved ? 'bg-emerald-50 border-emerald-400 text-emerald-950' : 'bg-rose-50 border-rose-400 text-rose-950' }}">
+                    <div class="flex items-start gap-3">
+                        <span class="text-2xl">{{ $isApproved ? '✅' : '❌' }}</span>
+                        <div class="text-xs space-y-0.5">
+                            <div class="font-black text-sm uppercase">
+                                {{ $isApproved ? '¡Eliminación APROBADA por el Administrador!' : 'Solicitud de Eliminación RECHAZADA por el Administrador' }}
+                            </div>
+                            <p class="font-semibold">
+                                {{ $resLog->table_name }} ({{ $resLog->order_number }}) &bull; <strong>{{ $resLog->description }}</strong>
+                            </p>
+                        </div>
+                    </div>
+                    <form method="POST" action="{{ route('waiter.cancellations.ack', $resLog) }}" class="shrink-0">
+                        @csrf
+                        <button type="submit" class="px-4 py-2 rounded-xl font-black text-xs shadow-xs transition cursor-pointer {{ $isApproved ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-rose-600 hover:bg-rose-700 text-white' }}">
+                            Entendido ✓
+                        </button>
+                    </form>
+                </div>
+            @endforeach
+        </div>
+    @endif
+
+    <!-- REAL-TIME BANNER: REQUESTS CURRENTLY BEING ANALYZED BY ADMINISTRATOR -->
+    @if(isset($myPendingCancellations) && $myPendingCancellations->isNotEmpty())
+        <div class="p-4 rounded-2xl bg-amber-50 border-2 border-amber-400 text-amber-950 shadow-sm space-y-1.5">
+            <div class="flex items-center gap-2 font-black text-sm">
+                <span class="animate-spin">⏳</span>
+                <span>Tu comanda / plato está siendo analizado por el Administrador...</span>
+            </div>
+            <p class="text-xs text-amber-900">
+                En cuanto el Administrador decida si es <strong>Aprobada</strong> o <strong>Rechazada</strong>, la cuenta se actualizará inmediatamente en tiempo real.
+            </p>
+        </div>
+    @endif
+
     <!-- Main Grid: Consolidated items + Individual Comandas breakdown -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
@@ -109,8 +152,8 @@
                                         </div>
                                     @endif
                                 </td>
-                                <td class="py-3 px-3 text-right font-mono text-slate-500">${{ number_format($dish['price'], 2) }}</td>
-                                <td class="py-3 px-3 text-right font-mono font-black text-slate-900">${{ number_format($dish['subtotal'], 2) }}</td>
+                                <td class="py-3 px-3 text-right font-mono text-slate-500">S/. {{ number_format($dish['price'], 2) }}</td>
+                                <td class="py-3 px-3 text-right font-mono font-black text-slate-900">S/. {{ number_format($dish['subtotal'], 2) }}</td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -120,7 +163,7 @@
             <!-- Grand Total Bar -->
             <div class="pt-4 border-t-2 border-slate-200 flex items-center justify-between text-base">
                 <span class="font-black text-slate-700">Total General de la Mesa:</span>
-                <span class="font-black font-mono text-2xl text-emerald-600">${{ number_format($grandTotal, 2) }}</span>
+                <span class="font-black font-mono text-2xl text-emerald-600">S/. {{ number_format($grandTotal, 2) }}</span>
             </div>
         </div>
 
@@ -138,31 +181,27 @@
                         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
                             <div class="flex items-center justify-between font-bold text-slate-800">
                                 <span class="font-mono text-slate-900">{{ $order->order_number }}</span>
-                                <span class="text-emerald-700 font-black">${{ number_format($order->total, 2) }}</span>
+                                <span class="text-emerald-700 font-black font-mono">S/. {{ number_format($order->total, 2) }}</span>
                             </div>
 
-                            <!-- Individual items inside this comanda with delete button (opens Justification Modal) -->
-                            <div class="space-y-1 pt-1 border-t border-slate-200/70">
+                            <!-- Individual 1x items inside this comanda (read-only on Cuenta view: no delete dish or cancel order buttons) -->
+                            <div class="space-y-1.5 pt-1 border-t border-slate-200/70">
                                 @foreach($order->items as $item)
-                                    <div class="flex items-center justify-between gap-2 text-[11px] text-slate-700">
-                                        <span><strong>{{ $item->quantity }}x</strong> {{ $item->dish_name }} (${{ number_format($item->subtotal, 2) }})</span>
-                                        <button type="button"
-                                                @click="openCancelModal('{{ route('waiter.orders.items.delete', [$order, $item]) }}', 'Eliminar Plato de la Cuenta', '{{ $item->quantity }}x {{ addslashes($item->dish_name) }} ({{ $order->order_number }})')"
-                                                class="text-rose-500 hover:text-rose-700 font-bold px-1 cursor-pointer"
-                                                title="Eliminar plato individual con justificación">
-                                            🗑️
-                                        </button>
+                                    <div class="flex items-center justify-between gap-2 text-[11px] text-slate-700 p-1 rounded">
+                                        <div>
+                                            <span class="px-1 py-0.2 rounded bg-amber-100 text-amber-800 font-black text-[10px]">1x</span>
+                                            <span class="font-semibold">{{ $item->dish_name }}</span>
+                                        </div>
+                                        <span class="font-mono tabular-nums text-slate-600 font-bold">S/. {{ number_format($item->price, 2) }}</span>
                                     </div>
                                 @endforeach
                             </div>
 
                             <div class="text-[11px] text-slate-400 pt-1 border-t border-slate-200/70 flex items-center justify-between">
                                 <span>Hora: {{ $order->created_at->format('H:i') }}</span>
-                                <button type="button"
-                                        @click="openCancelModal('{{ route('waiter.orders.delete', $order) }}', 'Anular Comanda Entera', 'Comanda {{ $order->order_number }} ($' + '{{ number_format($order->total, 2) }}' + ')')"
-                                        class="text-rose-600 hover:underline font-bold text-[10px] cursor-pointer">
-                                    🗑️ Anular Comanda
-                                </button>
+                                <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">
+                                    {{ $order->status === 'ready' ? '✓ Lista para servir' : 'En curso' }}
+                                </span>
                             </div>
                         </div>
                     @endforeach
@@ -172,18 +211,18 @@
             <!-- Pay & Free Table Action Box -->
             <div class="bg-gradient-to-br from-slate-900 to-slate-800 text-white p-5 rounded-2xl shadow-xl space-y-4">
                 <div>
-                    <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Monto Final a Cobrar</span>
+                    <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Monto Final a Cobrar (Soles)</span>
                     <div class="text-3xl font-black font-mono text-amber-400 mt-1">
-                        ${{ number_format($grandTotal, 2) }}
+                        S/. {{ number_format($grandTotal, 2) }}
                     </div>
                     <p class="text-[11px] text-slate-300 mt-1">
                         Al confirmar el cobro, todas las comandas de esta mesa pasarán a estado <strong>"Cobradas"</strong> y la <strong>{{ $table->table_number }} quedará libre</strong>.
                     </p>
                 </div>
 
-                <form method="POST" action="{{ route('waiter.tables.pay', $table) }}" onsubmit="return confirm('¿Confirmas el cobro total de ${{ number_format($grandTotal, 2) }} para la {{ $table->table_number }}? La mesa quedará libre.')">
+                <form method="POST" action="{{ route('waiter.tables.pay', $table) }}" onsubmit="return confirm('¿Confirmas el cobro total de S/. {{ number_format($grandTotal, 2) }} para la {{ $table->table_number }}? La mesa quedará libre.')">
                     @csrf
-                    <button type="submit" class="w-full py-4 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-black text-sm uppercase tracking-wider shadow-lg shadow-emerald-500/20 active:scale-98 transition flex items-center justify-center gap-2 cursor-pointer">
+                    <button type="submit" class="touch-target w-full py-4 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-black text-sm uppercase tracking-wider shadow-lg shadow-emerald-500/20 active:scale-98 transition flex items-center justify-center gap-2 cursor-pointer">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
                         <span>Cobrar Cuenta y Liberar Mesa</span>
                     </button>
@@ -199,69 +238,5 @@
         </div>
 
     </div>
-
-    <!-- MANDATORY JUSTIFICATION MODAL FOR DELETING A DISH OR CANCELLING AN ORDER -->
-    <div x-show="showCancelModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-        <div @click.outside="showCancelModal = false" class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 border-2 border-rose-200">
-            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h2 class="text-lg font-black text-rose-700 flex items-center gap-2">
-                    <span>🚨</span> <span x-text="cancelTitle"></span>
-                </h2>
-                <button @click="showCancelModal = false" type="button" class="text-slate-400 hover:text-slate-600 font-bold text-xl">&times;</button>
-            </div>
-
-            <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900">
-                <span class="font-bold block text-rose-700 uppercase text-[10px]">Elemento a eliminar / anular:</span>
-                <span class="font-black text-sm" x-text="cancelTargetDescription"></span>
-            </div>
-
-            <form method="POST" :action="cancelActionUrl" class="space-y-4">
-                @csrf
-                @method('DELETE')
-
-                <div>
-                    <label class="block text-xs font-extrabold uppercase text-slate-700 mb-1">
-                        Justificación Obligatoria *
-                    </label>
-                    <p class="text-[11px] text-slate-500 mb-2">
-                        Indica por qué estás eliminando este plato o anulando la comanda. Se notificará en tiempo real a Administración, Cocina y Bar.
-                    </p>
-
-                    <div class="flex flex-wrap gap-1.5 mb-2">
-                        <button type="button" @click="cancelReason = 'Cliente cambió de opinión'" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition">
-                            Cliente cambió de opinión
-                        </button>
-                        <button type="button" @click="cancelReason = 'Error al digitar el pedido'" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition">
-                            Error al digitar el pedido
-                        </button>
-                        <button type="button" @click="cancelReason = 'Demora en preparación'" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition">
-                            Demora en preparación
-                        </button>
-                        <button type="button" @click="cancelReason = 'Producto agotado en cocina/bar'" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition">
-                            Producto agotado
-                        </button>
-                    </div>
-
-                    <textarea name="reason"
-                              x-model="cancelReason"
-                              required
-                              minlength="3"
-                              rows="3"
-                              placeholder="Escribe aquí el motivo detallado de la eliminación o anulación..."
-                              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-rose-500 focus:outline-none"></textarea>
-                </div>
-
-                <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-                    <button type="button" @click="showCancelModal = false" class="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-semibold text-xs">
-                        Cancelar
-                    </button>
-                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-xs shadow-md transition cursor-pointer">
-                        Confirmar y Reportar
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-
 </div>
 @endsection

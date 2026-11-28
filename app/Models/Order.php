@@ -70,6 +70,14 @@ class Order extends Model
         return $this->hasMany(OrderItem::class)->where('destination', Category::DEST_BAR);
     }
 
+    public function pendingCancellation()
+    {
+        return $this->hasOne(CancellationLog::class, 'order_id')
+            ->where('type', 'order')
+            ->where('status', CancellationLog::STATUS_PENDING)
+            ->latestOfMany();
+    }
+
     /**
      * Recalculate the total of the order based on its current items.
      */

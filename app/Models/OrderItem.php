@@ -52,6 +52,14 @@ class OrderItem extends Model
         return $this->belongsTo(Dish::class);
     }
 
+    public function pendingCancellation()
+    {
+        return $this->hasOne(CancellationLog::class, 'order_item_id')
+            ->where('type', 'item')
+            ->where('status', CancellationLog::STATUS_PENDING)
+            ->latestOfMany();
+    }
+
     public function getSubtotalAttribute(): float
     {
         return (float) ($this->price * $this->quantity);

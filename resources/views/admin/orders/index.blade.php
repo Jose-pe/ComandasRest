@@ -173,7 +173,7 @@
                                     <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">✅ Cobrada</span>
                                 @endif
                             </td>
-                            <td class="py-3.5 px-4 text-right font-black text-slate-900">${{ number_format($order->total, 2) }}</td>
+                            <td class="py-3.5 px-4 text-right font-black text-slate-900 font-mono">S/. {{ number_format($order->total, 2) }}</td>
                         </tr>
                     @empty
                         <tr>

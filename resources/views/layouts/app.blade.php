@@ -2,9 +2,9 @@
 <html lang="es" class="h-full bg-slate-100">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ $title ?? 'ComandasRest' }} - Sistema de Comandas para Restaurante</title>
+    <title>{{ $title ?? 'ComandasRest' }} - Sistema de Comandas y Gestión de Restaurante</title>
 
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15,19 +15,100 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
     <style>
+        :root {
+            --target-size: 24px;
+        }
+        @media (pointer: coarse) {
+            :root {
+                --target-size: 44px;
+            }
+        }
+        html {
+            scroll-padding-top: 4.5rem;
+            scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+        }
         body {
             font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+            min-block-size: 100dvh;
+            overflow-wrap: break-word;
+        }
+        h1, h2, h3 {
+            text-wrap: balance;
+        }
+        p, li {
+            text-wrap: pretty;
         }
         .font-mono {
             font-family: 'JetBrains Mono', monospace;
+            font-variant-numeric: tabular-nums;
+        }
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+        .touch-target {
+            min-block-size: var(--target-size);
+            min-inline-size: var(--target-size);
+        }
+        .mobile-bottom-nav {
+            padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+            padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+            padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
+        }
+        .waiter-cards-container {
+            container: waiter-cards / inline-size;
+        }
+        .fluid-heading {
+            font-size: clamp(1.15rem, 0.95rem + 1.2vw, 1.65rem);
+        }
+        [x-cloak] {
+            display: none !important;
         }
     </style>
 </head>
-<body class="h-full flex flex-col text-slate-800 antialiased selection:bg-amber-500 selection:text-white">
+<body class="h-full flex flex-col text-slate-800 antialiased selection:bg-amber-500 selection:text-white"
+      x-data="{
+          mobileMenuOpen: false,
+          peruTime: '{{ now()->format('H:i:s') }}',
+          peruDate: '{{ now()->format('d/m/Y') }}',
+          initPeruClock() {
+              const update = () => {
+                  const now = new Date();
+                  this.peruTime = new Intl.DateTimeFormat('es-PE', {
+                      timeZone: 'America/Lima',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      second: '2-digit',
+                      hour12: false
+                  }).format(now);
+                  this.peruDate = new Intl.DateTimeFormat('es-PE', {
+                      timeZone: 'America/Lima',
+                      day: '2-digit',
+                      month: '2-digit',
+                      year: 'numeric'
+                  }).format(now);
+              };
+              update();
+              setInterval(update, 1000);
+          }
+      }"
+      x-init="initPeruClock()">
+
+    @php
+        $isWideLayout = auth()->check() && (
+            auth()->user()->isAdmin() ||
+            auth()->user()->isCook() ||
+            auth()->user()->isBartender() ||
+            request()->routeIs('kitchen.*') ||
+            request()->routeIs('bar.*')
+        );
+        $containerWidthClass = $isWideLayout
+            ? 'w-[90%] max-w-[90%] mx-auto'
+            : 'max-w-7xl mx-auto px-3 sm:px-6 lg:px-8';
+    @endphp
 
     <!-- Top Navigation Bar -->
     <header class="bg-slate-900 text-white shadow-lg border-b border-slate-800 sticky top-0 z-40">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="{{ $containerWidthClass }}">
             <div class="flex items-center justify-between h-16">
                 <!-- Brand / Logo -->
                 <div class="flex items-center gap-3">
@@ -40,12 +121,12 @@
                                 Comandas<span class="text-amber-400">Rest</span>
                             </span>
                             <span class="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold -mt-1">
-                                Sistema de Restaurante
+                                Gestión Gastronómica
                             </span>
                         </div>
                     </a>
 
-                    <!-- Main Navigation Links based on Role -->
+                    <!-- Main Navigation Links based on Role (Desktop) -->
                     @auth
                     <nav class="hidden xl:flex items-center gap-1.5 ml-6">
                         @if(auth()->user()->isAdmin())
@@ -59,7 +140,7 @@
                                 🏷️ Categorías
                             </a>
                             <a href="{{ route('admin.tables.index') }}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition {{ request()->routeIs('admin.tables.*') ? 'bg-slate-800 text-amber-400' : 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
-                                🪑 Mesas
+                                🪑 Mesas & Reservas
                             </a>
                             <a href="{{ route('admin.waiters.index') }}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition {{ request()->routeIs('admin.waiters.*') ? 'bg-slate-800 text-amber-400' : 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
                                 👥 Mozos
@@ -70,11 +151,14 @@
                             <a href="{{ route('admin.cancellations.index') }}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition {{ request()->routeIs('admin.cancellations.*') ? 'bg-slate-800 text-rose-400' : 'text-rose-300 hover:text-white hover:bg-slate-800/60' }}">
                                 🚨 Eliminaciones
                             </a>
+                            <a href="{{ route('admin.activity.index') }}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition {{ request()->routeIs('admin.activity.*') ? 'bg-slate-800 text-purple-300' : 'text-purple-300 hover:text-white hover:bg-slate-800/60' }}">
+                                🛡️ Bitácora
+                            </a>
                             <a href="{{ route('admin.settings.kitchen') }}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition {{ request()->routeIs('admin.settings.kitchen') ? 'bg-slate-800 text-amber-400' : 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
                                 ⏱️ Semáforo
                             </a>
                             <a href="{{ route('waiter.dashboard') }}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-emerald-400 hover:bg-slate-800/60 transition">
-                                📱 Mozos
+                                📱 Salón
                             </a>
                             <a href="{{ route('kitchen.index') }}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-orange-400 hover:bg-slate-800/60 transition">
                                 👨‍🍳 Cocina
@@ -84,15 +168,16 @@
                             </a>
                         @elseif(auth()->user()->isWaiter())
                             <a href="{{ route('waiter.dashboard') }}" class="px-3.5 py-1.5 rounded-lg text-sm font-medium transition {{ request()->routeIs('waiter.dashboard') ? 'bg-emerald-600/30 text-emerald-300 border border-emerald-500/30' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
-                                🪑 Mesas & Nueva Comanda
+                                🪑 Salón & Mesas
                             </a>
                             <a href="{{ route('waiter.my-orders') }}" class="px-3.5 py-1.5 rounded-lg text-sm font-medium transition {{ request()->routeIs('waiter.my-orders') ? 'bg-emerald-600/30 text-emerald-300 border border-emerald-500/30' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
                                 📋 Mis Comandas
                             </a>
-                        @elseif(auth()->user()->isCook() || auth()->user()->isBartender())
+                        @elseif(auth()->user()->isCook())
                             <a href="{{ route('kitchen.index') }}" class="px-3.5 py-1.5 rounded-lg text-sm font-semibold transition {{ request()->routeIs('kitchen.*') ? 'bg-orange-500/20 text-orange-300 border border-orange-500/40' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
                                 👨‍🍳 Monitor de Cocina (KDS)
                             </a>
+                        @elseif(auth()->user()->isBartender())
                             <a href="{{ route('bar.index') }}" class="px-3.5 py-1.5 rounded-lg text-sm font-semibold transition {{ request()->routeIs('bar.*') ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
                                 🍹 Monitor de Bar (Bebidas)
                             </a>
@@ -101,8 +186,8 @@
                     @endauth
                 </div>
 
-                <!-- Right Side: User profile & Quick Switcher -->
-                <div class="flex items-center gap-3">
+                <!-- Right Side: User profile & Logout -->
+                <div class="flex items-center gap-2.5 sm:gap-3">
                     @auth
                         <!-- Role Badge -->
                         <div class="hidden sm:flex items-center gap-2">
@@ -116,73 +201,31 @@
                                 </span>
                             @elseif(auth()->user()->isCook())
                                 <span class="px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1.5">
-                                    <span class="w-2 h-2 rounded-full bg-amber-400"></span> Cocinero
+                                    <span class="w-2 h-2 rounded-full bg-amber-400"></span> Cocina
                                 </span>
                             @elseif(auth()->user()->isBartender())
                                 <span class="px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 flex items-center gap-1.5">
-                                    <span class="w-2 h-2 rounded-full bg-cyan-400"></span> Bartender (Bar)
+                                    <span class="w-2 h-2 rounded-full bg-cyan-400"></span> Bar
                                 </span>
                             @endif
                         </div>
 
-                        <!-- Quick Role Switcher Dropdown (Essential for testing all roles seamlessly!) -->
-                        <div x-data="{ open: false }" class="relative">
-                            <button @click="open = !open" type="button" class="flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
-                                <span>Cambiar Perfil</span>
-                                <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
-                            </button>
-                            <div x-show="open" @click.outside="open = false" x-cloak class="absolute right-0 mt-2 w-64 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl py-2 z-50 text-xs text-slate-200">
-                                <div class="px-3 py-1 text-[11px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-800 mb-1">
-                                    Cambio Rápido para Pruebas:
-                                </div>
-                                <a href="{{ route('quick.login', 'admin') }}" class="flex items-center gap-2.5 px-3 py-2 hover:bg-slate-800 transition">
-                                    <span class="w-6 h-6 rounded-md bg-purple-900/60 text-purple-300 flex items-center justify-center font-bold">👑</span>
-                                    <div>
-                                        <div class="font-semibold text-white">Administrador</div>
-                                        <div class="text-[11px] text-slate-400">Ve todo, reportes y anulaciones</div>
-                                    </div>
-                                </a>
-                                <a href="{{ route('quick.login', ['role' => 'waiter', 'user_id' => 2]) }}" class="flex items-center gap-2.5 px-3 py-2 hover:bg-slate-800 transition">
-                                    <span class="w-6 h-6 rounded-md bg-emerald-900/60 text-emerald-300 flex items-center justify-center font-bold">🍽️</span>
-                                    <div>
-                                        <div class="font-semibold text-white">Carlos (Mozo 1)</div>
-                                        <div class="text-[11px] text-slate-400">Solo gestiona sus pedidos</div>
-                                    </div>
-                                </a>
-                                <a href="{{ route('quick.login', ['role' => 'waiter', 'user_id' => 3]) }}" class="flex items-center gap-2.5 px-3 py-2 hover:bg-slate-800 transition">
-                                    <span class="w-6 h-6 rounded-md bg-teal-900/60 text-teal-300 flex items-center justify-center font-bold">🍽️</span>
-                                    <div>
-                                        <div class="font-semibold text-white">Sofía (Moza 2)</div>
-                                        <div class="text-[11px] text-slate-400">Solo gestiona sus pedidos</div>
-                                    </div>
-                                </a>
-                                <a href="{{ route('quick.login', 'cook') }}" class="flex items-center gap-2.5 px-3 py-2 hover:bg-slate-800 transition">
-                                    <span class="w-6 h-6 rounded-md bg-amber-900/60 text-amber-300 flex items-center justify-center font-bold">👨‍🍳</span>
-                                    <div>
-                                        <div class="font-semibold text-white">Chef Mateo (Cocina)</div>
-                                        <div class="text-[11px] text-slate-400">Platos en tiempo real</div>
-                                    </div>
-                                </a>
-                                <a href="{{ route('quick.login', 'bartender') }}" class="flex items-center gap-2.5 px-3 py-2 hover:bg-slate-800 transition">
-                                    <span class="w-6 h-6 rounded-md bg-cyan-900/60 text-cyan-300 flex items-center justify-center font-bold">🍹</span>
-                                    <div>
-                                        <div class="font-semibold text-white">Lucas (Pantalla Bar)</div>
-                                        <div class="text-[11px] text-slate-400">Bebidas, cócteles y limonadas</div>
-                                    </div>
-                                </a>
-                            </div>
-                        </div>
-
                         <!-- User Name & Logout -->
-                        <div class="flex items-center gap-2 pl-2 border-l border-slate-700">
-                            <span class="text-xs font-medium text-slate-300 hidden lg:inline">{{ auth()->user()->name }}</span>
+                        <div class="flex items-center gap-2.5 pl-2 border-l border-slate-700">
+                            <span class="text-xs font-semibold text-slate-200 hidden md:inline">{{ auth()->user()->name }}</span>
                             <form method="POST" action="{{ route('logout') }}" class="inline">
                                 @csrf
-                                <button type="submit" title="Cerrar Sesión" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition">
-                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
+                                <button type="submit" title="Cerrar Sesión" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-rose-400 bg-slate-800 hover:bg-slate-800/80 border border-slate-700 transition cursor-pointer">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
+                                    <span class="hidden sm:inline">Salir</span>
                                 </button>
                             </form>
                         </div>
+
+                        <!-- Mobile Menu Button -->
+                        <button @click="mobileMenuOpen = !mobileMenuOpen" type="button" class="xl:hidden p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                        </button>
                     @else
                         <a href="{{ route('login') }}" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold text-sm transition">
                             Iniciar Sesión
@@ -191,12 +234,123 @@
                 </div>
             </div>
         </div>
+
+        <!-- Mobile / Tablet Navigation Drawer -->
+        @auth
+        <div x-show="mobileMenuOpen" x-cloak @click.outside="mobileMenuOpen = false" class="xl:hidden bg-slate-900 border-t border-slate-800 px-4 py-3 space-y-1.5">
+            @if(auth()->user()->isAdmin())
+                <a href="{{ route('admin.dashboard') }}" class="block px-3 py-2 rounded-lg text-xs font-bold text-slate-200 hover:bg-slate-800">📊 Dashboard</a>
+                <a href="{{ route('admin.dishes.index') }}" class="block px-3 py-2 rounded-lg text-xs font-bold text-slate-200 hover:bg-slate-800">📋 Carta / Menú</a>
+                <a href="{{ route('admin.categories.index') }}" class="block px-3 py-2 rounded-lg text-xs font-bold text-slate-200 hover:bg-slate-800">🏷️ Categorías</a>
+                <a href="{{ route('admin.tables.index') }}" class="block px-3 py-2 rounded-lg text-xs font-bold text-slate-200 hover:bg-slate-800">🪑 Mesas & Reservas</a>
+                <a href="{{ route('admin.waiters.index') }}" class="block px-3 py-2 rounded-lg text-xs font-bold text-slate-200 hover:bg-slate-800">👥 Mozos</a>
+                <a href="{{ route('admin.orders.index') }}" class="block px-3 py-2 rounded-lg text-xs font-bold text-slate-200 hover:bg-slate-800">🧾 Comandas</a>
+                <a href="{{ route('admin.cancellations.index') }}" class="block px-3 py-2 rounded-lg text-xs font-bold text-rose-300 hover:bg-slate-800">🚨 Eliminaciones</a>
+                <a href="{{ route('admin.activity.index') }}" class="block px-3 py-2 rounded-lg text-xs font-bold text-purple-300 hover:bg-slate-800">🛡️ Bitácora de Actividad</a>
+                <a href="{{ route('admin.settings.kitchen') }}" class="block px-3 py-2 rounded-lg text-xs font-bold text-slate-200 hover:bg-slate-800">⏱️ Semáforo</a>
+                <a href="{{ route('waiter.dashboard') }}" class="block px-3 py-2 rounded-lg text-xs font-bold text-emerald-400 hover:bg-slate-800">📱 Vista Salón</a>
+                <a href="{{ route('kitchen.index') }}" class="block px-3 py-2 rounded-lg text-xs font-bold text-orange-400 hover:bg-slate-800">👨‍🍳 Monitor Cocina</a>
+                <a href="{{ route('bar.index') }}" class="block px-3 py-2 rounded-lg text-xs font-bold text-cyan-400 hover:bg-slate-800">🍹 Monitor Bar</a>
+            @elseif(auth()->user()->isWaiter())
+                <a href="{{ route('waiter.dashboard') }}" class="block px-3 py-2 rounded-lg text-xs font-bold text-slate-200 hover:bg-slate-800">🪑 Salón & Mesas</a>
+                <a href="{{ route('waiter.my-orders') }}" class="block px-3 py-2 rounded-lg text-xs font-bold text-slate-200 hover:bg-slate-800">📋 Mis Comandas</a>
+            @elseif(auth()->user()->isCook())
+                <a href="{{ route('kitchen.index') }}" class="block px-3 py-2 rounded-lg text-xs font-bold text-orange-300 hover:bg-slate-800">👨‍🍳 Monitor de Cocina (KDS)</a>
+            @elseif(auth()->user()->isBartender())
+                <a href="{{ route('bar.index') }}" class="block px-3 py-2 rounded-lg text-xs font-bold text-cyan-300 hover:bg-slate-800">🍹 Monitor de Bar (Bebidas)</a>
+            @endif
+        </div>
+        @endauth
     </header>
 
-    <!-- Flash Alerts -->
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 w-full">
+    <!-- Flash Alerts & Real-Time Admin 20-Minute Reservation Notification -->
+    <div class="{{ $containerWidthClass }} pt-4 w-full">
+        @auth
+            @if(auth()->user()->isAdmin())
+                @php
+                    \App\Models\DiningTable::syncAllReservationWindows();
+                    $initialImminentReservations = \App\Models\TableReservation::getActiveTwentyMinuteAlerts()->map(fn($r) => [
+                        'id' => $r->id,
+                        'table_name' => $r->table?->table_number ?? 'Mesa',
+                        'customer_name' => $r->customer_name,
+                        'customer_phone' => $r->customer_phone,
+                        'reservation_date' => $r->reservation_date,
+                        'reservation_time' => $r->reservation_time,
+                        'guests_count' => $r->guests_count,
+                        'notes' => $r->notes,
+                        'minutes_remaining' => $r->minutes_remaining,
+                        'status_url' => route('admin.reservations.status', $r),
+                    ]);
+                @endphp
+                <div x-data="{
+                    alerts: {{ json_encode($initialImminentReservations) }},
+                    init() {
+                        setInterval(() => this.pollReservationAlerts(), 3000);
+                    },
+                    async pollReservationAlerts() {
+                        try {
+                            const res = await fetch('{{ route('admin.api.live') }}');
+                            const data = await res.json();
+                            if (data.success && Array.isArray(data.imminent_reservations)) {
+                                this.alerts = data.imminent_reservations;
+                            }
+                        } catch (e) {}
+                    }
+                }" x-show="alerts.length > 0" x-cloak class="mb-4 space-y-2.5">
+                    <template x-for="alert in alerts" :key="alert.id">
+                        <div class="p-4 rounded-2xl bg-indigo-950 text-white border-2 border-indigo-400 shadow-lg flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                            <div class="flex items-start gap-3">
+                                <span class="text-2xl animate-bounce">🔔</span>
+                                <div>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-400 text-slate-950">
+                                            ¡Notificación de Reserva en Tiempo Real (≤ 20 min)!
+                                        </span>
+                                        <span class="px-2 py-0.5 rounded text-xs font-black bg-indigo-600 text-white" x-text="alert.table_name + ' - RESERVADA'"></span>
+                                        <span class="text-xs font-mono text-indigo-200" x-text="'📅 ' + alert.reservation_date + ' · 🕒 ' + alert.reservation_time"></span>
+                                    </div>
+                                    <p class="text-sm font-black mt-1">
+                                        Reserva activa para <span class="text-amber-300" x-text="alert.customer_name"></span>
+                                        (<span x-text="alert.guests_count + ' comensales'"></span> &bull; Cel: <span class="font-mono" x-text="alert.customer_phone"></span>)
+                                    </p>
+                                    <p class="text-xs text-indigo-200 mt-0.5">
+                                        La mesa se ha puesto automáticamente en estado <strong>Reservada</strong> al faltar 20 minutos para la hora programada de hoy.
+                                    </p>
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                                <form method="POST" :action="alert.status_url">
+                                    @csrf
+                                    @method('PATCH')
+                                    <input type="hidden" name="status" value="seated">
+                                    <button type="submit" class="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-black text-xs shadow-sm transition cursor-pointer">
+                                        ✅ Recibido (Sentados)
+                                    </button>
+                                </form>
+                                <form method="POST" :action="alert.status_url">
+                                    @csrf
+                                    @method('PATCH')
+                                    <input type="hidden" name="status" value="no_show">
+                                    <button type="submit" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs shadow-sm transition cursor-pointer">
+                                        🚫 No Llegaron
+                                    </button>
+                                </form>
+                                <form method="POST" :action="alert.status_url">
+                                    @csrf
+                                    @method('PATCH')
+                                    <input type="hidden" name="status" value="cancelled">
+                                    <button type="submit" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-xs shadow-sm transition cursor-pointer">
+                                        ❌ Cancelar
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            @endif
+        @endauth
         @if(session('success'))
-            <div x-data="{ show: true }" x-show="show" class="mb-4 flex items-center justify-between p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 shadow-sm animate-fade-in">
+            <div x-data="{ show: true }" x-show="show" class="mb-4 flex items-center justify-between p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 shadow-sm">
                 <div class="flex items-center gap-3">
                     <span class="text-xl">✅</span>
                     <p class="text-sm font-semibold">{{ session('success') }}</p>
@@ -230,21 +384,161 @@
     </div>
 
     <!-- Main Content Area -->
-    <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <main class="flex-1 w-full {{ $containerWidthClass }} py-4 sm:py-6 {{ auth()->check() && auth()->user()->isWaiter() ? 'pb-24 xl:pb-6' : '' }}">
+        <!-- Top-Right Live Peru Local Time Bar visible across all views -->
+        <div class="flex items-center justify-end mb-3">
+            <div class="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-white border border-slate-200 shadow-xs text-xs">
+                <span class="flex items-center gap-1.5 font-extrabold text-slate-700">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+                    <span>🇵🇪 Hora Local Perú:</span>
+                </span>
+                <span class="font-mono font-black text-slate-900 text-sm tabular-nums bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200" x-text="peruTime">{{ now()->format('H:i:s') }}</span>
+                <span class="font-mono font-bold text-slate-500 tabular-nums border-l border-slate-200 pl-2" x-text="peruDate">{{ now()->format('d/m/Y') }}</span>
+            </div>
+        </div>
         @yield('content')
     </main>
 
+    <!-- Mobile Ergonomic Bottom Navigation Bar for Waiters on Smartphones -->
+    @auth
+        @if(auth()->user()->isWaiter())
+            <nav aria-label="Navegación móvil de mozo" class="xl:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-900/95 backdrop-blur-md text-white border-t border-slate-800 shadow-2xl mobile-bottom-nav">
+                <div class="grid grid-cols-4 gap-1 max-w-md mx-auto pt-1.5">
+                    <a href="{{ route('waiter.dashboard') }}"
+                       class="touch-target flex flex-col items-center justify-center py-1.5 px-2 rounded-xl text-[11px] font-bold transition {{ request()->routeIs('waiter.dashboard') ? 'bg-amber-500 text-slate-950 font-black shadow-sm' : 'text-slate-300 hover:text-white' }}">
+                        <span class="text-base leading-none mb-0.5" aria-hidden="true">🪑</span>
+                        <span>Mesas</span>
+                    </a>
+                    <a href="{{ route('waiter.my-orders') }}"
+                       class="touch-target flex flex-col items-center justify-center py-1.5 px-2 rounded-xl text-[11px] font-bold transition {{ request()->routeIs('waiter.my-orders') && request('status', 'active') === 'active' ? 'bg-amber-500 text-slate-950 font-black shadow-sm' : 'text-slate-300 hover:text-white' }}">
+                        <span class="text-base leading-none mb-0.5" aria-hidden="true">📋</span>
+                        <span>Comandas</span>
+                    </a>
+                    <a href="{{ route('waiter.my-orders', ['status' => 'cooking']) }}"
+                       class="touch-target flex flex-col items-center justify-center py-1.5 px-2 rounded-xl text-[11px] font-bold transition {{ request()->routeIs('waiter.my-orders') && request('status') === 'cooking' ? 'bg-blue-500 text-white font-black shadow-sm' : 'text-slate-300 hover:text-white' }}">
+                        <span class="text-base leading-none mb-0.5" aria-hidden="true">🍳</span>
+                        <span>En Cocina</span>
+                    </a>
+                    <a href="{{ route('waiter.my-orders', ['status' => 'ready']) }}"
+                       class="touch-target flex flex-col items-center justify-center py-1.5 px-2 rounded-xl text-[11px] font-bold transition {{ request()->routeIs('waiter.my-orders') && request('status') === 'ready' ? 'bg-emerald-500 text-white font-black shadow-sm' : 'text-slate-300 hover:text-white' }}">
+                        <span class="text-base leading-none mb-0.5" aria-hidden="true">🔔</span>
+                        <span>Listas</span>
+                    </a>
+                </div>
+            </nav>
+        @endif
+    @endauth
+
     <!-- Footer -->
-    <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500">
-        <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
+    <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500 {{ auth()->check() && auth()->user()->isWaiter() ? 'hidden xl:block' : '' }}">
+        <div class="{{ $containerWidthClass }} flex flex-col sm:flex-row items-center justify-between gap-2">
             <div>
-                <strong>ComandasRest</strong> &copy; {{ date('Y') }} - Sistema Integral de Comandas y Cocina KDS en Tiempo Real
+                <strong>ComandasRest</strong> &copy; {{ date('Y') }} - Sistema en Producción de Gestión de Comandas, Reservas, Cocina y Bar en Tiempo Real (Moneda: Soles S/.)
             </div>
             <div class="flex items-center gap-4 text-[11px] text-slate-400">
-                <span>⏱️ Semáforo: 0-10m Blanco | 10-15m Amarillo | &gt;15m Rojo</span>
+                <span>🟢 Sincronización Activa en Tiempo Real</span>
             </div>
         </div>
     </footer>
+
+    <!-- Global Action Loading Spinner Indicator & Button Spinner Enhancer -->
+    <div id="globalActionLoader" class="hidden fixed top-20 right-4 z-50 items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-slate-900/95 text-white border border-amber-400/60 shadow-2xl text-xs font-extrabold backdrop-blur-md">
+        <svg class="w-4 h-4 animate-spin text-amber-400 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+        </svg>
+        <span id="globalActionLoaderText">Procesando acción...</span>
+    </div>
+
+    <script>
+        (function () {
+            const SPINNER_SVG = `<svg class="btn-inline-spinner w-4 h-4 animate-spin inline-block shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>`;
+
+            function showGlobalLoader(text) {
+                const loader = document.getElementById('globalActionLoader');
+                const label = document.getElementById('globalActionLoaderText');
+                if (loader) {
+                    if (label && text) label.textContent = text;
+                    loader.classList.remove('hidden');
+                    loader.classList.add('inline-flex');
+                }
+            }
+
+            function hideGlobalLoader() {
+                const loader = document.getElementById('globalActionLoader');
+                if (loader) {
+                    loader.classList.add('hidden');
+                    loader.classList.remove('inline-flex');
+                }
+            }
+
+            function activateButtonSpinner(el, temporaryMs) {
+                if (!el || el.dataset.loadingActive === 'true') return;
+                el.dataset.loadingActive = 'true';
+                const originalHtml = el.innerHTML;
+                el.classList.add('opacity-80', 'pointer-events-none', 'inline-flex', 'items-center', 'justify-center', 'gap-1.5');
+                el.insertAdjacentHTML('afterbegin', SPINNER_SVG);
+
+                if (temporaryMs) {
+                    setTimeout(() => {
+                        el.innerHTML = originalHtml;
+                        el.classList.remove('opacity-80', 'pointer-events-none');
+                        delete el.dataset.loadingActive;
+                        hideGlobalLoader();
+                    }, temporaryMs);
+                }
+            }
+
+            // 1. Every form submission shows a loading spinner on the submitted button
+            document.addEventListener('submit', function (e) {
+                if (e.defaultPrevented) return;
+                const form = e.target;
+                if (!form || form.tagName !== 'FORM') return;
+                const submitBtn = e.submitter || form.querySelector('button[type="submit"]');
+                if (submitBtn) {
+                    activateButtonSpinner(submitBtn, 8000);
+                }
+                showGlobalLoader('Procesando solicitud...');
+            });
+
+            // 2. Filter selects that auto-submit forms show the global spinner
+            document.addEventListener('change', function (e) {
+                const sel = e.target;
+                if (sel && (sel.tagName === 'SELECT' || sel.type === 'date') && sel.getAttribute('onchange') && sel.getAttribute('onchange').includes('submit')) {
+                    showGlobalLoader('Filtrando registros...');
+                }
+            });
+
+            // 3. Action links & navigation buttons show an inline spinner on click
+            document.addEventListener('click', function (e) {
+                const link = e.target.closest('a[href]');
+                if (link && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+                    const href = link.getAttribute('href') || '';
+                    if (!href || href.startsWith('#') || href.startsWith('javascript:') || link.target === '_blank') return;
+
+                    if (href.includes('exportar-excel')) {
+                        activateButtonSpinner(link, 2200);
+                        showGlobalLoader('Generando reporte Excel...');
+                        setTimeout(hideGlobalLoader, 2200);
+                    } else {
+                        activateButtonSpinner(link, 6000);
+                        showGlobalLoader('Cargando vista...');
+                    }
+                    return;
+                }
+
+                // Also show brief feedback spinner on interactive action buttons (modals, filters, cart actions)
+                const btn = e.target.closest('button:not([type="submit"])');
+                if (btn && !btn.dataset.noSpinner) {
+                    activateButtonSpinner(btn, 320);
+                }
+            });
+
+            window.addEventListener('pageshow', function () {
+                hideGlobalLoader();
+            });
+        })();
+    </script>
 
     @stack('scripts')
 </body>

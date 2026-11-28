@@ -55,6 +55,9 @@
             <a href="{{ route('admin.cancellations.index') }}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm transition">
                 <span>🚨 Eliminaciones ({{ $stats['cancellations_count'] }})</span>
             </a>
+            <a href="{{ route('admin.activity.index') }}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs shadow-sm transition">
+                <span>🛡️ Bitácora de Actividad</span>
+            </a>
             <a href="{{ route('kitchen.index') }}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-sm transition">
                 <span>👨‍🍳 Cocina</span>
             </a>
@@ -89,8 +92,8 @@
                 <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Ventas Hoy</span>
                 <span class="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs">💰</span>
             </div>
-            <div class="mt-2 text-2xl font-black text-slate-900">${{ number_format($stats['revenue_today'], 0) }}</div>
-            <div class="text-[10px] text-emerald-600 font-semibold">Total bruto</div>
+            <div class="mt-2 text-2xl font-black text-slate-900">S/. {{ number_format($stats['revenue_today'], 2) }}</div>
+            <div class="text-[10px] text-emerald-600 font-semibold">Total bruto (Soles)</div>
         </div>
 
         <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
@@ -99,7 +102,7 @@
                 <span class="w-6 h-6 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center text-xs">🪑</span>
             </div>
             <div class="mt-2 text-2xl font-black text-slate-900">{{ $stats['total_tables'] }}</div>
-            <div class="text-[10px] text-purple-600 font-semibold">{{ $stats['occupied_tables'] }} ocupadas</div>
+            <div class="text-[10px] text-purple-600 font-semibold">{{ $stats['occupied_tables'] }} ocup. &bull; {{ $stats['reserved_tables'] ?? 0 }} res.</div>
         </div>
 
         <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
@@ -182,7 +185,7 @@
                                 @elseif($order->status === 'delivered')
                                     <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200">Entregado</span>
                                 @endif
-                                <div class="text-xs font-bold text-slate-900 mt-0.5">${{ number_format($order->total, 2) }}</div>
+                                <div class="text-xs font-bold text-slate-900 mt-0.5">S/. {{ number_format($order->total, 2) }}</div>
                             </div>
                         </div>
                     </div>
@@ -234,38 +237,75 @@
                 </div>
             </div>
 
-            <!-- Cancellations / Deletions Reported to Admin -->
-            <div class="bg-white rounded-2xl shadow-sm border-2 border-rose-200 p-5">
+            <!-- Cancellations / Deletions Reported to Admin with Real-Time Approve/Reject -->
+            <div class="bg-white rounded-2xl shadow-sm border-2 {{ ($stats['pending_cancellations_count'] ?? 0) > 0 ? 'border-amber-400 ring-4 ring-amber-100' : 'border-rose-200' }} p-5">
                 <div class="flex items-center justify-between mb-3">
                     <h3 class="font-extrabold text-rose-800 text-sm flex items-center gap-1.5">
-                        <span>🚨</span> Eliminaciones Reportadas ({{ $stats['cancellations_count'] }})
+                        <span>🚨</span> Solicitudes de Eliminación ({{ $stats['cancellations_count'] }})
                     </h3>
-                    <a href="{{ route('admin.cancellations.index') }}" class="text-xs font-bold text-rose-600 hover:underline">
-                        Ver reporte &rarr;
-                    </a>
+                    <div class="flex items-center gap-2">
+                        <a href="{{ route('admin.cancellations.export') }}" class="text-xs font-bold text-emerald-600 hover:underline flex items-center gap-1">
+                            <span>📥 Excel</span>
+                        </a>
+                        <span>&bull;</span>
+                        <a href="{{ route('admin.cancellations.index') }}" class="text-xs font-bold text-rose-600 hover:underline">
+                            Ver todas &rarr;
+                        </a>
+                    </div>
                 </div>
                 <div class="space-y-2.5">
                     @forelse($recentCancellations as $log)
-                        <div class="p-2.5 rounded-xl bg-rose-50/70 border border-rose-100 text-xs space-y-1">
+                        <div class="p-3 rounded-xl {{ $log->status === 'pending' ? 'bg-amber-50 border-2 border-amber-300' : 'bg-rose-50/70 border border-rose-100' }} text-xs space-y-1.5">
                             <div class="flex items-center justify-between font-bold text-slate-900">
                                 <span>{{ $log->table_name }} ({{ $log->order_number }})</span>
-                                <span class="text-rose-600 font-mono">-${{ number_format($log->amount, 2) }}</span>
+                                @if($log->status === 'pending')
+                                    <span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-black text-[10px] uppercase animate-pulse">
+                                        ⏳ Pendiente
+                                    </span>
+                                @elseif($log->status === 'approved')
+                                    <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px] uppercase">
+                                        ✅ Aprobada
+                                    </span>
+                                @else
+                                    <span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-bold text-[10px] uppercase">
+                                        ❌ Rechazada
+                                    </span>
+                                @endif
                             </div>
-                            <div class="text-[11px] text-slate-800 font-bold">
-                                {{ $log->description }}
+                            <div class="text-[11px] text-slate-800 font-bold flex items-center justify-between">
+                                <span>{{ $log->description }}</span>
+                                <span class="text-rose-600 font-mono">-S/. {{ number_format($log->amount, 2) }}</span>
                             </div>
                             @if($log->reason)
                                 <div class="p-1.5 rounded-lg bg-white border border-rose-200 text-[11px] text-rose-900 italic">
                                     <strong>Justificación:</strong> "{{ $log->reason }}"
                                 </div>
                             @endif
+
+                            @if($log->status === 'pending')
+                                <div class="grid grid-cols-2 gap-1.5 pt-1">
+                                    <form method="POST" action="{{ route('admin.cancellations.approve', $log) }}">
+                                        @csrf
+                                        <button type="submit" class="w-full py-1.5 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[11px] shadow-xs transition cursor-pointer">
+                                            ✅ Aprobar
+                                        </button>
+                                    </form>
+                                    <form method="POST" action="{{ route('admin.cancellations.reject', $log) }}">
+                                        @csrf
+                                        <button type="submit" class="w-full py-1.5 px-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-black text-[11px] shadow-xs transition cursor-pointer">
+                                            ❌ Rechazar
+                                        </button>
+                                    </form>
+                                </div>
+                            @endif
+
                             <div class="text-[10px] text-slate-400 flex items-center justify-between">
                                 <span>Mozo: {{ $log->waiter_name }}</span>
                                 <span>{{ $log->created_at->format('H:i:s') }}</span>
                             </div>
                         </div>
                     @empty
-                        <p class="text-xs text-slate-400">Sin eliminaciones de platos o comandas registradas.</p>
+                        <p class="text-xs text-slate-400">Sin solicitudes de eliminación registradas.</p>
                     @endforelse
                 </div>
             </div>

@@ -2,12 +2,14 @@
 
 namespace Database\Seeders;
 
+use App\Models\ActivityLog;
 use App\Models\Category;
 use App\Models\DiningTable;
 use App\Models\Dish;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\RestaurantSetting;
+use App\Models\TableReservation;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
@@ -230,13 +232,25 @@ class DatabaseSeeder extends Seeder
             DiningTable::create(['table_number' => 'Mesa 2', 'capacity' => 4, 'status' => 'occupied']),
             DiningTable::create(['table_number' => 'Mesa 3', 'capacity' => 4, 'status' => 'occupied']),
             DiningTable::create(['table_number' => 'Mesa 4', 'capacity' => 6, 'status' => 'available']),
-            DiningTable::create(['table_number' => 'Mesa 5', 'capacity' => 4, 'status' => 'available']),
+            DiningTable::create(['table_number' => 'Mesa 5', 'capacity' => 4, 'status' => 'reserved']),
             DiningTable::create(['table_number' => 'Mesa 6', 'capacity' => 8, 'status' => 'available']),
             DiningTable::create(['table_number' => 'Terraza 1', 'capacity' => 4, 'status' => 'available']),
             DiningTable::create(['table_number' => 'Terraza 2', 'capacity' => 4, 'status' => 'available']),
             DiningTable::create(['table_number' => 'Barra 1', 'capacity' => 1, 'status' => 'available']),
             DiningTable::create(['table_number' => 'Barra 2', 'capacity' => 1, 'status' => 'available']),
         ];
+
+        // Sample Active Reservation on Mesa 5 (within 20-minute window)
+        TableReservation::create([
+            'dining_table_id' => $tables[4]->id,
+            'customer_name' => 'Alberto Rodríguez',
+            'customer_phone' => '987 654 321',
+            'reservation_date' => Carbon::today()->toDateString(),
+            'reservation_time' => Carbon::now()->addMinutes(15)->format('H:i'),
+            'guests_count' => 4,
+            'status' => TableReservation::STATUS_RESERVED,
+            'notes' => 'Cena de aniversario',
+        ]);
 
         // 5. Create Sample Orders
         // -------------------------------------------------------------------------------------------------
@@ -421,5 +435,55 @@ class DatabaseSeeder extends Seeder
             'price' => 20.00,
             'quantity' => 1,
         ]);
+
+        // 6. Seed Sample System Activity / Audit Logs for Administrator Consultation
+        ActivityLog::record(
+            'iniciar_sesion',
+            'Autenticación',
+            "El usuario {$admin->name} ({$admin->email}) inició sesión en el sistema.",
+            'User',
+            $admin->email,
+            $admin
+        );
+        ActivityLog::record(
+            'crear_reserva',
+            'Mesas y Reservas',
+            'Registró reserva en Mesa 5 para Alberto Rodríguez (4 comensales).',
+            'TableReservation',
+            'Mesa 5',
+            $admin
+        );
+        ActivityLog::record(
+            'crear_comanda',
+            'Comandas',
+            'Registró la comanda CMD-101 en Mesa 1 por S/. 101.00.',
+            'Order',
+            'CMD-101',
+            $waiter1
+        );
+        ActivityLog::record(
+            'crear_comanda',
+            'Comandas',
+            'Registró la comanda CMD-102 en Mesa 2 por S/. 116.00.',
+            'Order',
+            'CMD-102',
+            $waiter2
+        );
+        ActivityLog::record(
+            'despachar_cocina',
+            'Cocina (KDS)',
+            'Despachó los platos de cocina de la comanda CMD-100 (Mesa 3).',
+            'Order',
+            'CMD-100',
+            $cook
+        );
+        ActivityLog::record(
+            'cobrar_cuenta_mesa',
+            'Comandas',
+            'Cobró la comanda CMD-099 de Mesa 4 por S/. 42.00 y liberó la mesa.',
+            'DiningTable',
+            'Mesa 4',
+            $waiter1
+        );
     }
 }

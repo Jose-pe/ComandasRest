@@ -8,6 +8,7 @@ use App\Models\Dish;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\RestaurantSetting;
+use App\Models\TableReservation;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -21,6 +22,7 @@ class RestaurantComandasTest extends TestCase
     protected User $waiter1;
     protected User $waiter2;
     protected User $cook;
+    protected User $bartender;
     protected Category $category;
     protected Dish $dish;
     protected DiningTable $table;
@@ -57,6 +59,13 @@ class RestaurantComandasTest extends TestCase
             'email' => 'cook@test.com',
             'password' => bcrypt('password'),
             'role' => 'cook',
+        ]);
+
+        $this->bartender = User::create([
+            'name' => 'Bartender Bar',
+            'email' => 'bar@test.com',
+            'password' => bcrypt('password'),
+            'role' => 'bartender',
         ]);
 
         $this->category = Category::create([
@@ -478,11 +487,12 @@ class RestaurantComandasTest extends TestCase
 
         $order = Order::first();
         $this->assertEquals(65.00, (float) $order->total);
-        $this->assertCount(2, $order->items);
+        // Each dish unit is listed separately as 1x: 1x Ceviche + 1x Limonada + 1x Limonada = 3 items
+        $this->assertCount(3, $order->items);
 
-        // Both items belong to the same comanda (order_id)
+        // All items belong to the same comanda (order_id)
         $this->assertEquals(1, $order->kitchenItems()->count());
-        $this->assertEquals(1, $order->barItems()->count());
+        $this->assertEquals(2, $order->barItems()->count());
 
         // Check Kitchen KDS API: only shows Ceviche Clásico, NOT Limonada Frozen
         $this->actingAs($this->cook);
@@ -492,18 +502,21 @@ class RestaurantComandasTest extends TestCase
             ->assertJsonFragment(['dish_name' => 'Ceviche Clásico'])
             ->assertJsonMissing(['dish_name' => 'Limonada Frozen']);
 
-        // Check Bar KDS API: only shows Limonada Frozen, NOT Ceviche Clásico, under the SAME order_number
+        // Check Bar KDS API (as Bartender): only shows Limonada Frozen, NOT Ceviche Clásico, under the SAME order_number
+        $this->actingAs($this->bartender);
         $barApi = $this->getJson(route('bar.api.orders'));
         $barApi->assertStatus(200)
             ->assertJsonFragment(['order_number' => $order->order_number])
             ->assertJsonFragment(['dish_name' => 'Limonada Frozen'])
             ->assertJsonMissing(['dish_name' => 'Ceviche Clásico']);
 
-        // Dispatch in Kitchen first: order still has pending bar item so overall status remains 'cooking'
+        // Dispatch in Kitchen first (as Cook): order still has pending bar item so overall status remains 'cooking'
+        $this->actingAs($this->cook);
         $this->post(route('kitchen.orders.dispatch', $order));
         $this->assertEquals(Order::STATUS_COOKING, $order->fresh()->status);
 
-        // Dispatch in Bar: now all items (kitchen + bar) are ready, so overall order becomes 'ready' ("Lista para servir")
+        // Dispatch in Bar (as Bartender): now all items (kitchen + bar) are ready, so overall order becomes 'ready' ("Lista para servir")
+        $this->actingAs($this->bartender);
         $this->post(route('bar.orders.dispatch', $order));
         $this->assertEquals(Order::STATUS_READY, $order->fresh()->status);
     }
@@ -575,6 +588,13 @@ class RestaurantComandasTest extends TestCase
         $this->assertEquals(90.00, (float) $order->total);
         $this->assertEquals(90.00, $this->table->fresh()->active_orders_total);
 
+        // Verify each dish unit was stored as a separate 1x OrderItem (2 separate 1x Ceviche + 1x Tequeños = 3 rows)
+        $this->assertCount(3, $order->items);
+        $cevicheItems = $order->items()->where('dish_id', $this->dish->id)->get();
+        $this->assertCount(2, $cevicheItems);
+        $this->assertEquals(1, $cevicheItems[0]->quantity);
+        $this->assertEquals(1, $cevicheItems[1]->quantity);
+
         $tequenosItem = $order->items()->where('dish_id', $secondDish->id)->first();
 
         // Trying to delete without a justification ('reason') must fail validation
@@ -584,34 +604,77 @@ class RestaurantComandasTest extends TestCase
         $invalidResponse->assertSessionHasErrors('reason');
         $this->assertDatabaseHas('order_items', ['id' => $tequenosItem->id]);
 
-        // Waiter 1 deletes the individual Tequeños item ($20) WITH mandatory justification
+        // 1. Waiter 1 requests deletion of individual Tequeños item ($20) WITH mandatory justification
         $response = $this->delete(route('waiter.orders.items.delete', [$order, $tequenosItem]), [
             'reason' => 'Cliente cambió de opinión sobre la entrada',
         ]);
         $response->assertRedirect();
 
-        // Verify item is removed and totals are recalculated to $70.00
-        $this->assertDatabaseMissing('order_items', ['id' => $tequenosItem->id]);
-        $this->assertEquals(70.00, (float) $order->fresh()->total);
-        $this->assertEquals(70.00, $this->table->fresh()->active_orders_total);
-
-        // Verify it was reported to the Administrator in cancellation_logs with the justification
+        // Before Admin authorization: item STILL exists in order_items, order total is still $90.00, and log is 'pending'
+        $this->assertDatabaseHas('order_items', ['id' => $tequenosItem->id]);
+        $this->assertEquals(90.00, (float) $order->fresh()->total);
         $this->assertDatabaseHas('cancellation_logs', [
             'type' => 'item',
+            'order_id' => $order->id,
+            'order_item_id' => $tequenosItem->id,
             'order_number' => $order->order_number,
             'table_name' => 'Mesa 1',
             'user_id' => $this->waiter1->id,
             'amount' => 20.00,
             'reason' => 'Cliente cambió de opinión sobre la entrada',
+            'status' => 'pending',
         ]);
 
-        // Verify Admin can see the report and justification in /admin/anulaciones
+        // Waiter sees "siendo analizada por el Administrador" on their panel
+        $waiterOrdersPage = $this->get(route('waiter.my-orders'));
+        $waiterOrdersPage->assertStatus(200);
+        $waiterOrdersPage->assertSee('analizada por el Administrador');
+
+        // 2. Admin approves the deletion request in real time
         $this->actingAs($this->admin);
         $adminReport = $this->get(route('admin.cancellations.index'));
         $adminReport->assertStatus(200);
         $adminReport->assertSee('Tequeños');
         $adminReport->assertSee('Cliente cambió de opinión sobre la entrada');
-        $adminReport->assertSee($order->order_number);
+
+        $pendingLog = \App\Models\CancellationLog::where('order_item_id', $tequenosItem->id)->first();
+        $approveResponse = $this->post(route('admin.cancellations.approve', $pendingLog));
+        $approveResponse->assertRedirect();
+
+        // Now that Admin approved: item is removed, totals are recalculated to $70.00, and status is 'approved'
+        $this->assertDatabaseMissing('order_items', ['id' => $tequenosItem->id]);
+        $this->assertEquals(70.00, (float) $order->fresh()->total);
+        $this->assertEquals(70.00, $this->table->fresh()->active_orders_total);
+        $this->assertEquals('approved', $pendingLog->fresh()->status);
+
+        // 3. Waiter is immediately informed in real time of the approval
+        $this->actingAs($this->waiter1);
+        $waiterLive = $this->getJson(route('waiter.api.live'));
+        $waiterLive->assertStatus(200)
+            ->assertJsonFragment([
+                'id' => $pendingLog->id,
+                'status' => 'approved',
+                'status_label' => 'Aprobada (Eliminado)',
+            ]);
+
+        // 4. Now Waiter 1 deletes ONLY 1x Ceviche ($35.00) out of the 2 Ceviches ordered!
+        $firstCeviche = $cevicheItems[0];
+        $secondCeviche = $cevicheItems[1];
+        $this->delete(route('waiter.orders.items.delete', [$order, $firstCeviche]), [
+            'reason' => 'Comensal canceló solo 1 de los 2 ceviches',
+        ]);
+
+        $cevicheLog = \App\Models\CancellationLog::where('order_item_id', $firstCeviche->id)->first();
+        $this->assertEquals(1, $cevicheLog->quantity);
+        $this->assertEquals(35.00, (float) $cevicheLog->amount);
+
+        $this->actingAs($this->admin);
+        $this->post(route('admin.cancellations.approve', $cevicheLog));
+
+        // First 1x Ceviche is deleted, second 1x Ceviche STILL exists, and order total is now $35.00
+        $this->assertDatabaseMissing('order_items', ['id' => $firstCeviche->id]);
+        $this->assertDatabaseHas('order_items', ['id' => $secondCeviche->id]);
+        $this->assertEquals(35.00, (float) $order->fresh()->total);
     }
 
     public function test_waiter_can_delete_entire_order_reports_to_admin_and_recalculates_table_total(): void
@@ -645,30 +708,63 @@ class RestaurantComandasTest extends TestCase
         $invalidDel->assertSessionHasErrors('reason');
         $this->assertDatabaseHas('orders', ['id' => $order2->id]);
 
-        // Waiter 1 deletes entire Order 2 ($35.00) WITH mandatory justification
+        // 1. Waiter 1 requests cancellation of entire Order 2 ($35.00) WITH mandatory justification
         $delResponse = $this->delete(route('waiter.orders.delete', $order2), [
             'reason' => 'Error al digitar comanda duplicada',
         ]);
         $delResponse->assertRedirect();
 
-        // Order 2 is gone, table total recalculated to $70.00, table still occupied because Order 1 remains
+        // While pending Admin authorization, Order 2 still exists and table total is still $105.00
+        $this->assertDatabaseHas('orders', ['id' => $order2->id]);
+        $this->assertEquals(105.00, $this->table->fresh()->active_orders_total);
+
+        $logOrder2 = \App\Models\CancellationLog::where('order_id', $order2->id)->first();
+        $this->assertEquals('pending', $logOrder2->status);
+
+        // 2. Test Admin REJECTING a cancellation request first
+        $this->actingAs($this->admin);
+        $this->post(route('admin.cancellations.reject', $logOrder2), [
+            'admin_notes' => 'La orden ya fue preparada en cocina',
+        ]);
+        $this->assertEquals('rejected', $logOrder2->fresh()->status);
+        $this->assertDatabaseHas('orders', ['id' => $order2->id]);
+        $this->assertEquals(105.00, $this->table->fresh()->active_orders_total);
+
+        // Waiter is informed in real time that the request was Rejected
+        $this->actingAs($this->waiter1);
+        $this->getJson(route('waiter.api.live'))
+            ->assertJsonFragment([
+                'id' => $logOrder2->id,
+                'status' => 'rejected',
+                'status_label' => 'Rechazada (Continúa activo)',
+            ]);
+
+        // Waiter sends a new request and Admin APPROVES it
+        $this->delete(route('waiter.orders.delete', $order2), [
+            'reason' => 'Cliente confirma cancelación autorizada',
+        ]);
+        $newLogOrder2 = \App\Models\CancellationLog::where('order_id', $order2->id)
+            ->where('status', 'pending')
+            ->first();
+
+        $this->actingAs($this->admin);
+        $this->post(route('admin.cancellations.approve', $newLogOrder2));
+
+        // Now Order 2 is deleted, table total recalculated to $70.00, table still occupied because Order 1 remains
         $this->assertDatabaseMissing('orders', ['id' => $order2->id]);
         $this->assertEquals(70.00, $this->table->fresh()->active_orders_total);
         $this->assertEquals('occupied', $this->table->fresh()->status);
 
-        // Reported to Admin in cancellation_logs with justification
-        $this->assertDatabaseHas('cancellation_logs', [
-            'type' => 'order',
-            'order_number' => $order2->order_number,
-            'user_id' => $this->waiter1->id,
-            'amount' => 35.00,
-            'reason' => 'Error al digitar comanda duplicada',
-        ]);
-
-        // Now delete Order 1 as well -> Table has 0 active orders and becomes 'available' with $0.00 total
+        // Now request & approve deletion of Order 1 as well -> Table has 0 active orders and becomes 'available'
+        $this->actingAs($this->waiter1);
         $this->delete(route('waiter.orders.delete', $order1), [
             'reason' => 'Clientes se retiraron antes de preparar',
         ]);
+        $logOrder1 = \App\Models\CancellationLog::where('order_id', $order1->id)->where('status', 'pending')->first();
+
+        $this->actingAs($this->admin);
+        $this->post(route('admin.cancellations.approve', $logOrder1));
+
         $this->assertEquals(0.00, $this->table->fresh()->active_orders_total);
         $this->assertEquals('available', $this->table->fresh()->status);
     }
@@ -702,6 +798,7 @@ class RestaurantComandasTest extends TestCase
             ->assertJsonFragment(['reason' => 'Justificación en tiempo real de prueba']);
 
         // 3. Bar Live API includes the cancellation and justification
+        $this->actingAs($this->bartender);
         $barLive = $this->getJson(route('bar.api.orders'));
         $barLive->assertStatus(200)
             ->assertJsonFragment(['reason' => 'Justificación en tiempo real de prueba']);
@@ -712,5 +809,278 @@ class RestaurantComandasTest extends TestCase
         $adminLive->assertStatus(200)
             ->assertJson(['success' => true])
             ->assertJsonFragment(['reason' => 'Justificación en tiempo real de prueba']);
+
+        // 5. After 31 minutes, the cancellation notice disappears automatically from Kitchen and Bar KDS,
+        //    while remaining permanently recorded in Admin's historical cancellations consultation!
+        \App\Models\CancellationLog::query()->update([
+            'created_at' => Carbon::now()->subMinutes(35),
+            'updated_at' => Carbon::now()->subMinutes(35),
+        ]);
+
+        $this->actingAs($this->cook);
+        $kitchenAfter30m = $this->getJson(route('kitchen.api.orders'));
+        $this->assertEmpty($kitchenAfter30m->json('cancellations'));
+
+        $this->actingAs($this->bartender);
+        $barAfter30m = $this->getJson(route('bar.api.orders'));
+        $this->assertEmpty($barAfter30m->json('cancellations'));
+
+        // Still permanently registered in Admin (/admin/anulaciones) for historical consultations
+        $this->actingAs($this->admin);
+        $adminHistory = $this->get(route('admin.cancellations.index'));
+        $adminHistory->assertStatus(200)->assertSee('Justificación en tiempo real de prueba');
+
+        // Verify Admin can export the deletions/cancellations historical report to Excel (.csv)
+        $exportCancelResponse = $this->get(route('admin.cancellations.export'));
+        $exportCancelResponse->assertStatus(200);
+        ob_start();
+        $exportCancelResponse->sendContent();
+        $cancelCsv = ob_get_clean();
+        $this->assertStringContainsString('Justificación en tiempo real de prueba', $cancelCsv);
+        $this->assertStringContainsString('Monto (S/.)', $cancelCsv);
+    }
+
+    public function test_admin_can_reserve_table_and_change_reservation_status_to_seated_no_show_or_cancelled(): void
+    {
+        $this->actingAs($this->admin);
+
+        // 1. Admin creates a future reservation on Mesa 1 for TOMORROW (> 20 minutes away)
+        // Table MUST remain 'available' (not blocked yet!) until 20 minutes before reservation date & time
+        $tomorrow = Carbon::tomorrow()->toDateString();
+        $futureResponse = $this->post(route('admin.reservations.store'), [
+            'dining_table_id' => $this->table->id,
+            'customer_name' => 'Reserva Futura Mañana',
+            'customer_phone' => '900111222',
+            'reservation_date' => $tomorrow,
+            'reservation_time' => '20:00',
+            'guests_count' => 4,
+            'notes' => 'Reserva para mañana',
+        ]);
+        $futureResponse->assertRedirect();
+
+        // Since it's tomorrow (> 20 min away), table is NOT blocked yet, no "Reservada" message on table card, and no 20m alert yet
+        $this->assertEquals('available', $this->table->fresh()->status);
+        $this->assertFalse($this->table->fresh()->isBlockedByReservation());
+        $this->assertTrue($this->table->fresh()->canBeManagedBy($this->waiter1));
+
+        $adminLiveBefore = $this->getJson(route('admin.api.live'));
+        $this->assertEmpty($adminLiveBefore->json('imminent_reservations'));
+
+        $this->actingAs($this->waiter1);
+        $waiterDashBefore = $this->get(route('waiter.dashboard'));
+        // Waiter can see the Reservations List on their dashboard, while the table card itself is not locked yet
+        $waiterDashBefore->assertSee('Lista de Reservas de Mesas');
+        $waiterDashBefore->assertSee('Reserva Futura Mañana');
+        $waiterDashBefore->assertDontSee('🔒 Reservada (20m antes)');
+
+        $this->actingAs($this->admin);
+
+        // Verify that trying to create a reservation for a past date/time relative to Peru real-time clock is rejected
+        $pastResponse = $this->post(route('admin.reservations.store'), [
+            'dining_table_id' => $this->table->id,
+            'customer_name' => 'Reserva Pasada Inválida',
+            'customer_phone' => '900000000',
+            'reservation_date' => Carbon::yesterday()->toDateString(),
+            'reservation_time' => '12:00',
+            'guests_count' => 2,
+        ]);
+        $pastResponse->assertSessionHasErrors('reservation_time');
+        $this->assertDatabaseMissing('table_reservations', ['customer_name' => 'Reserva Pasada Inválida']);
+
+        $futureRes = TableReservation::first();
+        $this->patch(route('admin.reservations.status', $futureRes), [
+            'status' => TableReservation::STATUS_CANCELLED,
+        ]);
+
+        // 2. Admin creates a reservation for TODAY within the 20-minute window (e.g., 10 minutes from now)
+        $today = Carbon::today()->toDateString();
+        $timeIn10Min = Carbon::now()->addMinutes(10)->format('H:i');
+
+        $resResponse = $this->post(route('admin.reservations.store'), [
+            'dining_table_id' => $this->table->id,
+            'customer_name' => 'Jorge Mendoza',
+            'customer_phone' => '999888777',
+            'reservation_date' => $today,
+            'reservation_time' => $timeIn10Min,
+            'guests_count' => 4,
+            'notes' => 'Mesa junto a la ventana',
+        ]);
+        $resResponse->assertRedirect();
+
+        // Table must now be in state 'reserved' and blocked for waiters (since on that date and <= 20 min before reservation)
+        $this->assertEquals('reserved', $this->table->fresh()->status);
+        $this->assertTrue($this->table->fresh()->isBlockedByReservation());
+        $this->assertFalse($this->table->fresh()->canBeManagedBy($this->waiter1));
+
+        // Admin is immediately notified in real time via imminent_reservations in admin.api.live
+        $adminLiveDuring20m = $this->getJson(route('admin.api.live'));
+        $adminLiveDuring20m->assertStatus(200)
+            ->assertJsonFragment([
+                'customer_name' => 'Jorge Mendoza',
+                'reservation_date' => $today,
+                'reservation_time' => $timeIn10Min,
+            ]);
+
+        $this->assertDatabaseHas('table_reservations', [
+            'dining_table_id' => $this->table->id,
+            'customer_name' => 'Jorge Mendoza',
+            'customer_phone' => '999888777',
+            'reservation_date' => $today,
+            'reservation_time' => $timeIn10Min,
+            'guests_count' => 4,
+            'status' => TableReservation::STATUS_RESERVED,
+        ]);
+
+        $reservation = TableReservation::latest('id')->first();
+
+        // 3. Mark reservation as 'no_show' (No llegaron) -> frees the table
+        $this->patch(route('admin.reservations.status', $reservation), [
+            'status' => TableReservation::STATUS_NO_SHOW,
+        ]);
+        $this->assertEquals(TableReservation::STATUS_NO_SHOW, $reservation->fresh()->status);
+        $this->assertEquals('available', $this->table->fresh()->status);
+
+        // 4. Create another reservation within 20 minutes and mark as 'seated' (Recibido / Sentados)
+        $this->post(route('admin.reservations.store'), [
+            'dining_table_id' => $this->table->id,
+            'customer_name' => 'Familia Silva',
+            'customer_phone' => '944555666',
+            'reservation_date' => $today,
+            'reservation_time' => $timeIn10Min,
+            'guests_count' => 4,
+        ]);
+        $this->assertEquals('reserved', $this->table->fresh()->status);
+
+        $reservation3 = TableReservation::latest('id')->first();
+        $this->patch(route('admin.reservations.status', $reservation3), [
+            'status' => TableReservation::STATUS_SEATED,
+        ]);
+        $this->assertEquals(TableReservation::STATUS_SEATED, $reservation3->fresh()->status);
+        $this->assertNotNull($reservation3->fresh()->resolved_at);
+        // Once seated by Admin, table is unblocked so waiter can open their order, and Ficha de la Reserva stays visible
+        $this->assertTrue($this->table->fresh()->canBeManagedBy($this->waiter1));
+        $this->assertNotNull($this->table->fresh()->current_seated_reservation);
+        $this->assertEquals('Familia Silva', $this->table->fresh()->current_seated_reservation->customer_name);
+
+        // Waiter sees Ficha de Reserva and Tomar Pedido button on their dashboard
+        $this->actingAs($this->waiter1);
+        $waiterSeatedDash = $this->get(route('waiter.dashboard'));
+        $waiterSeatedDash->assertStatus(200)
+            ->assertSee('Ficha de Reserva')
+            ->assertSee('Familia Silva')
+            ->assertSee('Tomar Pedido');
+
+        // Waiter takes an order for the seated table -> Ficha de Reserva remains visible while dining
+        $this->post(route('waiter.orders.store'), [
+            'table_id' => $this->table->id,
+            'items' => [
+                ['dish_id' => $this->dish->id, 'quantity' => 1],
+            ],
+        ]);
+        $this->assertNotNull($this->table->fresh()->current_seated_reservation);
+
+        // Once the table bill is charged (cobrada), the Ficha de Reserva closes and table becomes free
+        $this->post(route('waiter.tables.pay', $this->table));
+        $this->assertNull($this->table->fresh()->current_seated_reservation);
+        $this->assertEquals('available', $this->table->fresh()->status);
+    }
+
+    public function test_system_records_user_activity_logs_and_makes_audit_table_only_visible_to_admin(): void
+    {
+        // 1. Waiter 1 creates an order -> action is recorded in activity_logs
+        $this->actingAs($this->waiter1);
+        $this->post(route('waiter.orders.store'), [
+            'table_id' => $this->table->id,
+            'items' => [
+                ['dish_id' => $this->dish->id, 'quantity' => 1],
+            ],
+        ]);
+
+        $order = Order::first();
+
+        $this->assertDatabaseHas('activity_logs', [
+            'user_id' => $this->waiter1->id,
+            'user_name' => 'Waiter 1',
+            'user_role' => 'waiter',
+            'action' => 'crear_comanda',
+            'module' => 'Comandas',
+            'target_ref' => $order->order_number,
+        ]);
+
+        // 2. Cook dispatches the order -> action is recorded in activity_logs
+        $this->actingAs($this->cook);
+        $this->post(route('kitchen.orders.dispatch', $order));
+
+        $this->assertDatabaseHas('activity_logs', [
+            'user_id' => $this->cook->id,
+            'user_name' => 'Cook Chef',
+            'user_role' => 'cook',
+            'action' => 'despachar_cocina',
+            'module' => 'Cocina (KDS)',
+            'target_ref' => $order->order_number,
+        ]);
+
+        // 3. Non-admin users (Waiter, Cook) CANNOT access /admin/actividad
+        $this->actingAs($this->waiter1);
+        $this->get(route('admin.activity.index'))->assertRedirect(route('waiter.dashboard'));
+
+        $this->actingAs($this->cook);
+        $this->get(route('admin.activity.index'))->assertRedirect(route('kitchen.index'));
+
+        // 4. Administrator CAN view /admin/actividad and export it to Excel
+        $this->actingAs($this->admin);
+        $adminActivityPage = $this->get(route('admin.activity.index'));
+        $adminActivityPage->assertStatus(200)
+            ->assertSee('Registro de Actividad y Auditoría de Usuarios')
+            ->assertSee('Waiter 1')
+            ->assertSee('Cook Chef')
+            ->assertSee($order->order_number);
+
+        $exportActivity = $this->get(route('admin.activity.export'));
+        $exportActivity->assertStatus(200);
+    }
+
+    public function test_kitchen_cannot_view_bar_and_bar_cannot_view_kitchen_and_charge_buttons_only_show_when_ready(): void
+    {
+        // 1. Kitchen user (cook) cannot access Bar (/bar)
+        $this->actingAs($this->cook);
+        $this->get(route('bar.index'))->assertRedirect(route('kitchen.index'));
+
+        // 2. Bar user (bartender) cannot access Kitchen (/cocina)
+        $this->actingAs($this->bartender);
+        $this->get(route('kitchen.index'))->assertRedirect(route('bar.index'));
+
+        // 3. Waiter creates an order -> while status is 'cooking', table cannot be charged yet
+        $this->actingAs($this->waiter1);
+        $this->post(route('waiter.orders.store'), [
+            'table_id' => $this->table->id,
+            'items' => [
+                ['dish_id' => $this->dish->id, 'quantity' => 1],
+            ],
+        ]);
+
+        $order = Order::first();
+        $this->assertFalse($this->table->fresh()->can_be_charged);
+
+        $myOrdersWhileCooking = $this->get(route('waiter.my-orders'));
+        $myOrdersWhileCooking->assertStatus(200)
+            ->assertDontSee('Ver y Cobrar Cuenta de la Mesa');
+
+        // 4. Cook dispatches the order -> now status is 'ready' ("Lista para servir") and charge button appears!
+        $this->actingAs($this->cook);
+        $this->post(route('kitchen.orders.dispatch', $order));
+        $this->assertTrue($this->table->fresh()->can_be_charged);
+
+        $this->actingAs($this->waiter1);
+        $myOrdersWhenReady = $this->get(route('waiter.my-orders'));
+        $myOrdersWhenReady->assertStatus(200)
+            ->assertSee('Ver y Cobrar Cuenta de la Mesa');
+
+        // 5. In the Waiter CUENTA view (/mozo/mesa/{table}/cuenta), there are NO buttons to delete dishes or cancel orders
+        $billView = $this->get(route('waiter.tables.bill', $this->table));
+        $billView->assertStatus(200)
+            ->assertSee('Cobrar Cuenta y Liberar Mesa')
+            ->assertDontSee('Anular Comanda')
+            ->assertDontSee('Eliminar 1x Plato de la Cuenta');
     }
 }

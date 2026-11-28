@@ -7,6 +7,7 @@
     previousOrderIds: new Set(),
     previousCancellationIds: new Set(),
     soundEnabled: true,
+    processingOrderId: null,
     lastUpdated: '',
     currentTime: '',
     showDispatchedDrawer: false,
@@ -39,7 +40,13 @@
 
     updateClock() {
         const now = new Date();
-        this.currentTime = now.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        this.currentTime = new Intl.DateTimeFormat('es-PE', {
+            timeZone: 'America/Lima',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false
+        }).format(now);
     },
 
     formatTime(seconds) {
@@ -93,6 +100,8 @@
     },
 
     async dispatchOrder(orderId) {
+        if (this.processingOrderId === orderId) return;
+        this.processingOrderId = orderId;
         try {
             const res = await fetch(`/bar/orders/${orderId}/despachar`, {
                 method: 'POST',
@@ -121,10 +130,14 @@
             }
         } catch (e) {
             alert('Error al despachar bebidas en Bar. Intenta nuevamente.');
+        } finally {
+            this.processingOrderId = null;
         }
     },
 
     async revertOrder(orderId) {
+        if (this.processingOrderId === orderId) return;
+        this.processingOrderId = orderId;
         try {
             const res = await fetch(`/bar/orders/${orderId}/revertir`, {
                 method: 'POST',
@@ -141,89 +154,95 @@
             }
         } catch (e) {
             alert('Error al revertir comanda en Bar.');
+        } finally {
+            this.processingOrderId = null;
         }
     }
 }" class="space-y-6">
 
-    <!-- Top BAR Control Bar -->
-    <div class="bg-slate-900 text-white p-4 sm:p-5 rounded-2xl shadow-xl flex flex-col md:flex-row md:items-center md:justify-between gap-4 border border-slate-800">
-        <div class="flex items-center gap-4">
-            <div class="w-12 h-12 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center text-2xl border border-cyan-500/30">
+    <!-- Top BAR Control Bar (Optimized for 7" to 10" Bar Tablets) -->
+    <div class="bg-slate-900 text-white p-3.5 sm:p-4 rounded-2xl shadow-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border border-slate-800">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center text-xl sm:text-2xl border border-cyan-500/30 shrink-0">
                 🍹
             </div>
             <div>
-                <div class="flex items-center gap-3">
-                    <h1 class="text-xl sm:text-2xl font-black tracking-tight text-white">Pantalla de Bar (Bebidas y Cócteles)</h1>
-                    <span class="px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 flex items-center gap-1.5">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h1 class="text-lg sm:text-xl lg:text-2xl font-black tracking-tight text-white">Pantalla de Bar (Bebidas y Cócteles)</h1>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 flex items-center gap-1.5">
                         <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span> Tiempo Real
                     </span>
                 </div>
-                <div class="flex items-center gap-3 text-xs text-slate-400 mt-0.5">
-                    <span class="font-mono text-amber-400 font-bold" x-text="'Reloj: ' + currentTime"></span>
+                <div class="flex flex-wrap items-center gap-2 text-[11px] sm:text-xs text-slate-400 mt-0.5">
+                    <span class="font-mono tabular-nums text-amber-400 font-bold" x-text="'Reloj Perú: ' + currentTime"></span>
                     <span>&bull;</span>
-                    <span>Bebidas, cócteles y limonadas vinculadas a su comanda</span>
+                    <span>Formato Tablet 7"–10" &bull; Bebidas vinculadas a su comanda</span>
                 </div>
             </div>
         </div>
 
-        <!-- Controls: Switch to Kitchen, Sound toggle, Dispatched history drawer, Counter -->
-        <div class="flex flex-wrap items-center gap-3">
-            <a href="{{ route('kitchen.index') }}" class="px-3.5 py-2 rounded-xl bg-orange-500/20 hover:bg-orange-500/30 text-orange-300 border border-orange-500/40 text-xs font-bold transition">
-                👨‍🍳 Ver Pantalla Cocina
-            </a>
+        <!-- Controls: Switch to Kitchen (Admin ONLY), Sound toggle, Dispatched history drawer, Counter -->
+        <div class="flex flex-wrap items-center gap-2">
+            @if(auth()->user()->isAdmin())
+                <a href="{{ route('kitchen.index') }}" class="touch-target px-3 py-2 rounded-xl bg-orange-500/20 hover:bg-orange-500/30 text-orange-300 border border-orange-500/40 text-xs font-bold transition inline-flex items-center">
+                    👨‍🍳 Ver Pantalla Cocina
+                </a>
+            @endif
 
             <!-- Active Counter Pill -->
-            <div class="px-4 py-2 rounded-xl bg-slate-800 border border-slate-700 flex items-center gap-2">
-                <span class="text-xs text-slate-400 font-semibold uppercase tracking-wider">Por Preparar:</span>
-                <span class="text-lg font-black text-white" x-text="orders.length"></span>
+            <div class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 flex items-center gap-2">
+                <span class="text-[11px] text-slate-400 font-semibold uppercase tracking-wider">Por Preparar:</span>
+                <span class="text-base sm:text-lg font-black text-white tabular-nums" x-text="orders.length"></span>
             </div>
 
             <!-- Sound Bell Chime Toggle -->
             <button @click="soundEnabled = !soundEnabled; if(soundEnabled && window.playKitchenBell) window.playKitchenBell();"
                     type="button"
-                    class="px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 border"
+                    class="touch-target px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border cursor-pointer"
                     :class="soundEnabled ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 hover:bg-amber-500/30' : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'">
-                <span x-text="soundEnabled ? '🔔 Timbre Activo' : '🔕 Timbre Silenciado'"></span>
+                <span x-text="soundEnabled ? '🔔 Timbre' : '🔕 Silencio'"></span>
             </button>
 
             <!-- Toggle Dispatched Orders History -->
             <button @click="showDispatchedDrawer = !showDispatchedDrawer"
                     type="button"
-                    class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition flex items-center gap-1.5">
-                <span>📋 Despachados Bar</span>
-                <span class="px-1.5 py-0.2 bg-slate-700 rounded-md text-[11px]" x-text="dispatchedOrders.length"></span>
+                    class="touch-target px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+                <span>📋 Despachados</span>
+                <span class="px-1.5 py-0.2 bg-slate-700 rounded-md text-[11px] tabular-nums" x-text="dispatchedOrders.length"></span>
             </button>
         </div>
     </div>
 
-    <!-- Traffic Light Legend Banner -->
-    <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div class="font-extrabold text-slate-800 flex items-center gap-2">
-            <span>🚦</span> Semáforo de Tiempo en Bar (Misma Comanda):
+    <!-- Traffic Light Legend Banner (Compact for 7"-10" Tablets) -->
+    <div class="bg-white p-3 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="font-extrabold text-slate-800 flex items-center gap-1.5">
+            <span>🚦</span> Semáforo de Tiempo en Bar:
         </div>
-        <div class="flex flex-wrap items-center gap-3">
-            <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border-2 border-slate-300 text-slate-800 shadow-xs font-bold">
-                <span class="w-3.5 h-3.5 rounded-full bg-white border-2 border-slate-400"></span>
-                <span x-text="'1 a ' + yellowThreshold + ' min: Blanco (Normal)'"></span>
+        <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border-2 border-slate-300 text-slate-800 shadow-xs font-bold text-[11px]">
+                <span class="w-3 h-3 rounded-full bg-white border-2 border-slate-400"></span>
+                <span x-text="'1 a ' + yellowThreshold + ' min: Blanco'"></span>
             </div>
-            <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-100 border-2 border-amber-400 text-amber-950 shadow-xs font-bold">
-                <span class="w-3.5 h-3.5 rounded-full bg-amber-400"></span>
-                <span x-text="yellowThreshold + ' a ' + redThreshold + ' min: Amarillo (Alerta)'"></span>
+            <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-100 border-2 border-amber-400 text-amber-950 shadow-xs font-bold text-[11px]">
+                <span class="w-3 h-3 rounded-full bg-amber-400"></span>
+                <span x-text="yellowThreshold + ' a ' + redThreshold + ' min: Amarillo'"></span>
             </div>
-            <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-rose-100 border-2 border-rose-500 text-rose-950 shadow-xs font-black animate-pulse">
-                <span class="w-3.5 h-3.5 rounded-full bg-rose-500"></span>
-                <span x-text="'> ' + redThreshold + ' min: Rojo (¡Urgente!)'"></span>
+            <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-rose-100 border-2 border-rose-500 text-rose-950 shadow-xs font-black animate-pulse text-[11px]">
+                <span class="w-3 h-3 rounded-full bg-rose-500"></span>
+                <span x-text="'> ' + redThreshold + ' min: Rojo'"></span>
             </div>
         </div>
     </div>
 
-    <!-- Real-Time Cancelled Orders & Deleted Items Alert Panel in Bar -->
+    <!-- Real-Time Cancelled Orders & Deleted Items Alert Panel in Bar (Auto-disappears after 30 minutes) -->
     <div x-show="cancellations.length > 0" x-cloak class="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 shadow-sm space-y-2.5">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="text-xs font-black uppercase tracking-wider text-rose-800 flex items-center gap-2">
                 <span>🚨</span> Avisos en Tiempo Real: Comandas Anuladas / Bebidas o Platillos Eliminados
             </h3>
-            <span class="text-[11px] font-bold text-rose-600">Actualización automática en vivo</span>
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200">
+                ⏱️ Se ocultan automáticamente a los 30 minutos
+            </span>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
             <template x-for="cancel in cancellations.slice(0, 4)" :key="cancel.id">
@@ -258,10 +277,10 @@
         </p>
     </div>
 
-    <!-- Active Bar Orders Grid -->
-    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6" x-show="orders.length > 0">
+    <!-- Active Bar Orders Grid (Adapted for 7" to 10" Tablets: 2 cols on 7"-8" portrait/landscape, 3 cols on 10" landscape) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" x-show="orders.length > 0">
         <template x-for="order in orders" :key="order.id">
-            <div class="rounded-3xl p-6 shadow-md transition-all flex flex-col justify-between"
+            <div class="rounded-2xl p-4 sm:p-5 shadow-md transition-all flex flex-col justify-between"
                  :class="{
                      'bg-white border-4 border-slate-200 text-slate-800 shadow-slate-200': order.timer_status === 'white',
                      'bg-amber-100 border-4 border-amber-400 text-amber-950 shadow-amber-300/40 ring-4 ring-amber-200/50': order.timer_status === 'yellow',
@@ -270,7 +289,7 @@
 
                 <div>
                     <!-- Card Top Header -->
-                    <div class="flex items-start justify-between gap-3 border-b pb-4"
+                    <div class="flex items-start justify-between gap-2 border-b pb-3"
                          :class="{
                              'border-slate-200': order.timer_status === 'white',
                              'border-amber-300': order.timer_status === 'yellow',
@@ -278,19 +297,19 @@
                          }">
                         <div>
                             <div class="flex items-center gap-2">
-                                <span class="text-2xl font-black" x-text="order.table_name"></span>
+                                <span class="text-xl font-black" x-text="order.table_name"></span>
                                 <span class="px-2 py-0.5 rounded-lg text-xs font-mono font-bold bg-slate-900 text-cyan-300" x-text="order.order_number"></span>
                             </div>
-                            <div class="text-xs font-medium mt-1 flex items-center gap-1.5 opacity-80">
+                            <div class="text-[11px] font-medium mt-0.5 flex items-center gap-1.5 opacity-80">
                                 <span>Mozo: <strong x-text="order.waiter_name"></strong></span>
                                 <span>&bull;</span>
-                                <span x-text="'Hora: ' + order.created_time"></span>
+                                <span class="font-mono tabular-nums" x-text="order.created_time"></span>
                             </div>
                         </div>
 
                         <!-- Live Digital Chronometer & Traffic Light Badge -->
-                        <div class="text-right">
-                            <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-mono text-base font-black shadow-xs"
+                        <div class="text-right shrink-0">
+                            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl font-mono tabular-nums text-sm sm:text-base font-black shadow-xs"
                                  :class="{
                                      'bg-slate-100 text-slate-800 border border-slate-300': order.timer_status === 'white',
                                      'bg-amber-400 text-slate-950 font-black border border-amber-500': order.timer_status === 'yellow',
@@ -299,7 +318,7 @@
                                 <span x-text="order.timer_status === 'white' ? '⚪' : (order.timer_status === 'yellow' ? '🟡' : '🔴')"></span>
                                 <span x-text="formatTime(order.elapsed_seconds)"></span>
                             </div>
-                            <div class="text-[10px] uppercase font-bold tracking-wider mt-1"
+                            <div class="text-[9px] uppercase font-bold tracking-wider mt-0.5"
                                  :class="{
                                      'text-slate-500': order.timer_status === 'white',
                                      'text-amber-900 font-extrabold': order.timer_status === 'yellow',
@@ -312,31 +331,31 @@
 
                     <!-- General Table Notes Alert if exists -->
                     <template x-if="order.notes">
-                        <div class="mt-3 p-3 rounded-xl text-xs font-semibold flex items-start gap-2"
+                        <div class="mt-2.5 p-2.5 rounded-xl text-xs font-semibold flex items-start gap-2"
                              :class="{
                                  'bg-slate-100 text-slate-800 border border-slate-200': order.timer_status === 'white',
                                  'bg-amber-200/70 text-amber-950 border border-amber-300': order.timer_status === 'yellow',
                                  'bg-rose-200/80 text-rose-950 border border-rose-300': order.timer_status === 'red'
                              }">
-                            <span class="text-base">📝</span>
+                            <span class="text-sm">📝</span>
                             <div>
-                                <span class="font-bold">Observación Mesa:</span>
+                                <span class="font-bold">Nota Mesa:</span>
                                 <span x-text="order.notes"></span>
                             </div>
                         </div>
                     </template>
 
                     <!-- Order Bar Drinks List -->
-                    <div class="py-4 space-y-3">
+                    <div class="py-3 space-y-2">
                         <template x-for="item in order.items" :key="item.id">
-                            <div class="p-3 rounded-2xl bg-white/80 border border-slate-200/80 shadow-xs">
+                            <div class="p-2.5 rounded-xl bg-white/85 border border-slate-200/80 shadow-xs">
                                 <div class="flex items-start justify-between gap-2">
-                                    <div class="flex items-start gap-2.5">
-                                        <span class="w-7 h-7 rounded-lg bg-cyan-900 text-cyan-300 font-black text-sm flex items-center justify-center shrink-0" x-text="item.quantity + 'x'"></span>
+                                    <div class="flex items-start gap-2">
+                                        <span class="w-6 h-6 rounded-lg bg-cyan-900 text-cyan-300 font-black text-xs flex items-center justify-center shrink-0" x-text="item.quantity + 'x'"></span>
                                         <div>
-                                            <h4 class="font-black text-base text-slate-900 leading-snug" x-text="item.dish_name"></h4>
+                                            <h4 class="font-black text-sm text-slate-900 leading-snug" x-text="item.dish_name"></h4>
                                             <template x-if="item.notes">
-                                                <div class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-100 text-rose-800 text-xs font-bold border border-rose-200">
+                                                <div class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-100 text-rose-800 text-[11px] font-bold border border-rose-200">
                                                     <span>⚠️</span>
                                                     <span x-text="item.notes"></span>
                                                 </div>
@@ -349,8 +368,8 @@
                     </div>
                 </div>
 
-                <!-- Card Action: Bartender Dispatches Drinks -->
-                <div class="pt-4 border-t"
+                <!-- Card Action: Bartender Dispatches Drinks (Touch target optimized for 7"-10" tablets) -->
+                <div class="pt-3 border-t"
                      :class="{
                          'border-slate-200': order.timer_status === 'white',
                          'border-amber-300': order.timer_status === 'yellow',
@@ -358,9 +377,16 @@
                      }">
                     <button @click="dispatchOrder(order.id)"
                             type="button"
-                            class="w-full py-4 px-4 rounded-2xl font-black text-sm uppercase tracking-wider text-white shadow-lg active:scale-98 transition flex items-center justify-center gap-2 cursor-pointer bg-cyan-600 hover:bg-cyan-700 hover:shadow-cyan-600/30">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
-                        <span>Dar por Despachado (Bar)</span>
+                            data-no-spinner="true"
+                            :disabled="processingOrderId === order.id"
+                            class="touch-target w-full py-3 sm:py-3.5 px-4 rounded-xl font-black text-xs sm:text-sm uppercase tracking-wider text-white shadow-lg active:scale-98 transition flex items-center justify-center gap-2 cursor-pointer bg-cyan-600 hover:bg-cyan-700 hover:shadow-cyan-600/30 disabled:opacity-75">
+                        <template x-if="processingOrderId === order.id">
+                            <svg class="w-5 h-5 animate-spin text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                        </template>
+                        <template x-if="processingOrderId !== order.id">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+                        </template>
+                        <span x-text="processingOrderId === order.id ? 'Despachando...' : 'Dar por Despachado (Bar)'"></span>
                     </button>
                 </div>
 

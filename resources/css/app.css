@@ -6,7 +6,7 @@
 @source '../../storage/framework/views/*.php';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 
 @keyframes pulseSlow {
@@ -22,4 +22,120 @@
 
 .animate-pulse-slow {
     animation: pulseSlow 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* ============================================================================
+   UNIVERSAL RESPONSIVE SYSTEM (Phones 320px+, Tablets 7"-10", Desktops)
+   ============================================================================ */
+
+/* Container-aware responsive data tables that stack cleanly on narrow screens */
+.responsive-table-wrapper {
+    overflow: auto;
+    max-inline-size: 100%;
+    container-type: inline-size;
+    -webkit-overflow-scrolling: touch;
+}
+
+.responsive-table-wrapper table {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.responsive-table-wrapper thead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+}
+
+@container (width < 680px) {
+    .responsive-stack-table,
+    .responsive-stack-table tbody,
+    .responsive-stack-table tr,
+    .responsive-stack-table td {
+        display: block;
+        inline-size: 100%;
+    }
+
+    .responsive-stack-table thead {
+        display: none;
+    }
+
+    .responsive-stack-table tbody {
+        padding: 0.75rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+
+    .responsive-stack-table tbody tr {
+        border: 1px solid #e2e8f0;
+        border-radius: 1rem;
+        background-color: #ffffff;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+        padding: 0.625rem 0.875rem;
+    }
+
+    .responsive-stack-table tbody tr.row-highlight-pending {
+        background-color: #fffbeb;
+        border-color: #fcd34d;
+    }
+
+    .responsive-stack-table tbody tr.row-highlight-seated {
+        background-color: #ecfdf5;
+        border-color: #6ee7b7;
+    }
+
+    .responsive-stack-table tbody td {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.45rem 0 !important;
+        border-bottom: 1px dashed #f1f5f9;
+        text-align: right;
+        white-space: normal !important;
+    }
+
+    .responsive-stack-table tbody td:last-child {
+        border-bottom: 0;
+        padding-bottom: 0.15rem !important;
+    }
+
+    .responsive-stack-table tbody td[data-label]::before {
+        content: attr(data-label);
+        font-size: 0.65rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #64748b;
+        text-align: left;
+        flex-shrink: 0;
+        padding-top: 0.1rem;
+    }
+
+    .responsive-stack-table tbody td.empty-state-cell {
+        display: block;
+        text-align: center;
+        border-bottom: 0;
+        padding: 1.5rem 0.5rem !important;
+    }
+
+    .responsive-stack-table tbody td.empty-state-cell::before {
+        content: none;
+    }
+}
+
+/* Smooth focus visibility & reduced motion support */
+:focus-visible {
+    outline: 2px solid #f59e0b;
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .animate-pulse,
+    .animate-ping,
+    .animate-bounce,
+    .animate-pulse-slow {
+        animation: none !important;
+    }
 }

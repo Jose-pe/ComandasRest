@@ -8,19 +8,19 @@
 }" class="w-full space-y-6">
 
     <!-- Header bar -->
-    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+    <div class="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-200">
         <div class="flex items-center gap-3">
-            <div class="w-12 h-12 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center text-2xl">
+            <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center text-xl sm:text-2xl shrink-0">
                 🚦
             </div>
             <div>
-                <div class="flex items-center gap-2.5">
-                    <h1 class="text-2xl font-black text-slate-900">Configuración del Semáforo de Cocina</h1>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h1 class="fluid-heading font-black text-slate-900">Configuración del Semáforo de Cocina</h1>
                     <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1.5">
                         <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Tiempo Real
                     </span>
                 </div>
-                <p class="text-sm text-slate-500 mt-0.5">
+                <p class="text-xs sm:text-sm text-slate-500 mt-1">
                     Modifica los umbrales de minutos para el cambio de color de las comandas en la pantalla de cocina y bar (KDS) en tiempo real.
                 </p>
             </div>

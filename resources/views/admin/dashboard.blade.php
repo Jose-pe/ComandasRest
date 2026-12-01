@@ -25,113 +25,113 @@
     }
 }" class="space-y-6">
     <!-- Header with greeting & actions -->
-    <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+    <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-200">
         <div>
-            <div class="flex items-center gap-2.5">
-                <span class="text-2xl">👑</span>
-                <h1 class="text-2xl font-black text-slate-900">Panel de Administración</h1>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xl sm:text-2xl" aria-hidden="true">👑</span>
+                <h1 class="fluid-heading font-black text-slate-900">Panel de Administración</h1>
                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1.5">
                     <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Tiempo Real
                 </span>
             </div>
-            <p class="text-sm text-slate-500 mt-0.5">Monitoreo en vivo de comandas (Cocina y Bar), mesas, mozos y reporte de anulaciones con justificación</p>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1">Monitoreo en vivo de comandas (Cocina y Bar), mesas, mozos y reporte de anulaciones con justificación</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            <a href="{{ route('admin.dishes.index') }}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs shadow-sm transition">
+            <a href="{{ route('admin.dishes.index') }}" class="touch-target inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs shadow-sm transition">
                 <span>➕ Carta</span>
             </a>
-            <a href="{{ route('admin.tables.index') }}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs shadow-sm transition">
+            <a href="{{ route('admin.tables.index') }}" class="touch-target inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs shadow-sm transition">
                 <span>🪑 Mesas</span>
             </a>
-            <a href="{{ route('admin.waiters.index') }}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs shadow-sm transition">
+            <a href="{{ route('admin.waiters.index') }}" class="touch-target inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs shadow-sm transition">
                 <span>👥 Mozos</span>
             </a>
-            <a href="{{ route('admin.settings.kitchen') }}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs shadow-sm transition">
+            <a href="{{ route('admin.settings.kitchen') }}" class="touch-target inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs shadow-sm transition">
                 <span>⏱️ Semáforo</span>
             </a>
-            <a href="{{ route('admin.orders.export') }}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition">
+            <a href="{{ route('admin.orders.export') }}" class="touch-target inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition">
                 <span>📥 Reporte Excel</span>
             </a>
-            <a href="{{ route('admin.cancellations.index') }}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm transition">
+            <a href="{{ route('admin.cancellations.index') }}" class="touch-target inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm transition">
                 <span>🚨 Eliminaciones ({{ $stats['cancellations_count'] }})</span>
             </a>
-            <a href="{{ route('admin.activity.index') }}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs shadow-sm transition">
-                <span>🛡️ Bitácora de Actividad</span>
+            <a href="{{ route('admin.activity.index') }}" class="touch-target inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs shadow-sm transition">
+                <span>🛡️ Bitácora</span>
             </a>
-            <a href="{{ route('kitchen.index') }}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-sm transition">
+            <a href="{{ route('kitchen.index') }}" class="touch-target inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-sm transition">
                 <span>👨‍🍳 Cocina</span>
             </a>
-            <a href="{{ route('bar.index') }}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs shadow-sm transition">
+            <a href="{{ route('bar.index') }}" class="touch-target inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs shadow-sm transition">
                 <span>🍹 Bar</span>
             </a>
         </div>
     </div>
 
     <!-- Quick Stats Cards (6 metrics) -->
-    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-            <div class="flex items-center justify-between">
+    <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
+        <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-sm min-w-0">
+            <div class="flex items-center justify-between gap-1">
                 <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Comandas Hoy</span>
-                <span class="w-6 h-6 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center text-xs">🧾</span>
+                <span class="w-6 h-6 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center text-xs shrink-0">🧾</span>
             </div>
-            <div class="mt-2 text-2xl font-black text-slate-900">{{ $stats['total_orders_today'] }}</div>
+            <div class="mt-2 text-xl sm:text-2xl font-black text-slate-900 tabular-nums">{{ $stats['total_orders_today'] }}</div>
             <div class="text-[10px] text-blue-600 font-semibold">{{ $stats['ready_orders'] }} listas</div>
         </div>
 
-        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-            <div class="flex items-center justify-between">
+        <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-sm min-w-0">
+            <div class="flex items-center justify-between gap-1">
                 <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">En Cocina</span>
-                <span class="w-6 h-6 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center text-xs">🔥</span>
+                <span class="w-6 h-6 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center text-xs shrink-0">🔥</span>
             </div>
-            <div class="mt-2 text-2xl font-black text-slate-900">{{ $stats['active_orders'] }}</div>
+            <div class="mt-2 text-xl sm:text-2xl font-black text-slate-900 tabular-nums">{{ $stats['active_orders'] }}</div>
             <div class="text-[10px] text-amber-600 font-semibold">Pendientes</div>
         </div>
 
-        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-            <div class="flex items-center justify-between">
+        <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-sm min-w-0">
+            <div class="flex items-center justify-between gap-1">
                 <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Ventas Hoy</span>
-                <span class="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs">💰</span>
+                <span class="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs shrink-0">💰</span>
             </div>
-            <div class="mt-2 text-2xl font-black text-slate-900">S/. {{ number_format($stats['revenue_today'], 2) }}</div>
+            <div class="mt-2 text-lg sm:text-xl xl:text-2xl font-black text-slate-900 font-mono tabular-nums">S/. {{ number_format($stats['revenue_today'], 2) }}</div>
             <div class="text-[10px] text-emerald-600 font-semibold">Total bruto (Soles)</div>
         </div>
 
-        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-            <div class="flex items-center justify-between">
+        <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-sm min-w-0">
+            <div class="flex items-center justify-between gap-1">
                 <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Mesas</span>
-                <span class="w-6 h-6 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center text-xs">🪑</span>
+                <span class="w-6 h-6 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center text-xs shrink-0">🪑</span>
             </div>
-            <div class="mt-2 text-2xl font-black text-slate-900">{{ $stats['total_tables'] }}</div>
+            <div class="mt-2 text-xl sm:text-2xl font-black text-slate-900 tabular-nums">{{ $stats['total_tables'] }}</div>
             <div class="text-[10px] text-purple-600 font-semibold">{{ $stats['occupied_tables'] }} ocup. &bull; {{ $stats['reserved_tables'] ?? 0 }} res.</div>
         </div>
 
-        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-            <div class="flex items-center justify-between">
+        <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-sm min-w-0">
+            <div class="flex items-center justify-between gap-1">
                 <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Personal Mozos</span>
-                <span class="w-6 h-6 rounded-lg bg-teal-100 text-teal-700 flex items-center justify-center text-xs">👥</span>
+                <span class="w-6 h-6 rounded-lg bg-teal-100 text-teal-700 flex items-center justify-center text-xs shrink-0">👥</span>
             </div>
-            <div class="mt-2 text-2xl font-black text-slate-900">{{ $stats['total_waiters'] }}</div>
+            <div class="mt-2 text-xl sm:text-2xl font-black text-slate-900 tabular-nums">{{ $stats['total_waiters'] }}</div>
             <div class="text-[10px] text-teal-600 font-semibold">Registrados</div>
         </div>
 
-        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-            <div class="flex items-center justify-between">
+        <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-sm min-w-0">
+            <div class="flex items-center justify-between gap-1">
                 <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Platos Carta</span>
-                <span class="w-6 h-6 rounded-lg bg-orange-100 text-orange-700 flex items-center justify-center text-xs">📋</span>
+                <span class="w-6 h-6 rounded-lg bg-orange-100 text-orange-700 flex items-center justify-center text-xs shrink-0">📋</span>
             </div>
-            <div class="mt-2 text-2xl font-black text-slate-900">{{ $stats['total_dishes'] }}</div>
+            <div class="mt-2 text-xl sm:text-2xl font-black text-slate-900 tabular-nums">{{ $stats['total_dishes'] }}</div>
             <div class="text-[10px] text-orange-600 font-semibold">{{ $stats['available_dishes'] }} disponibles</div>
         </div>
     </div>
 
     <!-- Main Grid: Recent Orders & Top Dishes / Semáforo Rules -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
 
         <!-- Recent Orders (2 Columns) -->
-        <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-            <div class="flex items-center justify-between mb-4">
+        <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6 min-w-0">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
                 <div>
-                    <h2 class="text-lg font-bold text-slate-900">Comandas en Curso & Recientes</h2>
+                    <h2 class="text-base sm:text-lg font-bold text-slate-900">Comandas en Curso & Recientes</h2>
                     <p class="text-xs text-slate-500">Monitoreo con código de tiempo transcurrido</p>
                 </div>
                 <div class="flex items-center gap-2">
@@ -153,39 +153,37 @@
                             default => 'bg-slate-100 text-slate-700',
                         };
                     @endphp
-                    <div class="py-3.5 flex items-center justify-between gap-4">
-                        <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center font-bold text-sm text-slate-700">
+                    <div class="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="px-2.5 min-w-12 h-10 rounded-xl bg-slate-100 flex items-center justify-center font-bold text-xs sm:text-sm text-slate-700 shrink-0">
                                 {{ $order->table_name }}
                             </div>
-                            <div>
-                                <div class="flex items-center gap-2">
-                                    <span class="font-extrabold text-sm text-slate-900">{{ $order->order_number }}</span>
+                            <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="font-extrabold text-sm text-slate-900 font-mono">{{ $order->order_number }}</span>
                                     <span class="text-xs text-slate-400">&bull; {{ $order->user->name ?? 'Mozo' }}</span>
                                 </div>
-                                <div class="text-xs text-slate-500 truncate max-w-xs mt-0.5">
+                                <div class="text-xs text-slate-500 truncate mt-0.5">
                                     {{ $order->items->pluck('dish_name')->join(', ') }}
                                 </div>
                             </div>
                         </div>
 
-                        <div class="flex items-center gap-3 text-right">
+                        <div class="flex items-center justify-between sm:justify-end gap-3 text-right shrink-0">
                             <div>
-                                <span class="px-2.5 py-1 rounded-lg text-xs border {{ $badgeClasses }}">
+                                <span class="px-2.5 py-1 rounded-lg text-xs border font-mono tabular-nums {{ $badgeClasses }}">
                                     ⏱️ {{ $order->elapsed_minutes }} min
                                 </span>
                             </div>
                             <div>
-                                @if($order->status === 'pending')
-                                    <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">En Espera</span>
-                                @elseif($order->status === 'cooking')
-                                    <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">Cocinando</span>
+                                @if($order->status === 'pending' || $order->status === 'cooking')
+                                    <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">En Cocina</span>
                                 @elseif($order->status === 'ready')
-                                    <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Despachado</span>
-                                @elseif($order->status === 'delivered')
-                                    <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200">Entregado</span>
+                                    <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Lista para servir</span>
+                                @elseif($order->status === 'paid')
+                                    <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200">Cobrada</span>
                                 @endif
-                                <div class="text-xs font-bold text-slate-900 mt-0.5">S/. {{ number_format($order->total, 2) }}</div>
+                                <div class="text-xs font-black font-mono tabular-nums text-slate-900 mt-0.5">S/. {{ number_format($order->total, 2) }}</div>
                             </div>
                         </div>
                     </div>

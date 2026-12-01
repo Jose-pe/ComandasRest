@@ -198,7 +198,7 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
+        <div class="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
             @foreach($tables as $table)
                 @php
                     $isOccupied = $table->status === 'occupied';
@@ -359,8 +359,8 @@
             </span>
         </div>
 
-        <div class="overflow-x-auto" role="region" aria-label="Lista de reservas para mozos" tabindex="0">
-            <table class="w-full text-left border-collapse">
+        <div class="responsive-table-wrapper" role="region" aria-label="Lista de reservas para mozos" tabindex="0">
+            <table class="responsive-stack-table w-full text-left border-collapse">
                 <thead>
                     <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
                         <th class="py-3 px-4">Mesa</th>
@@ -378,27 +378,27 @@
                             $resTable = $res->table;
                             $isSeatedActive = $resTable && $resTable->current_seated_reservation && $resTable->current_seated_reservation->id === $res->id;
                         @endphp
-                        <tr class="hover:bg-slate-50/80 transition {{ $isSeatedActive ? 'bg-emerald-50/50' : '' }}">
-                            <td class="py-3 px-4 font-black text-slate-900 whitespace-nowrap">
+                        <tr class="hover:bg-slate-50/80 transition {{ $isSeatedActive ? 'row-highlight-seated bg-emerald-50/50' : '' }}">
+                            <td data-label="Mesa" class="py-3 px-4 font-black text-slate-900 whitespace-nowrap">
                                 {{ $resTable->table_number ?? 'Mesa' }}
                             </td>
-                            <td class="py-3 px-4 font-bold text-slate-800">
+                            <td data-label="Cliente" class="py-3 px-4 font-bold text-slate-800">
                                 <div>{{ $res->customer_name }}</div>
                                 @if($res->notes)
                                     <div class="text-[11px] text-slate-500 italic font-normal">"{{ $res->notes }}"</div>
                                 @endif
                             </td>
-                            <td class="py-3 px-4 font-mono tabular-nums text-slate-600 whitespace-nowrap">
+                            <td data-label="Celular" class="py-3 px-4 font-mono tabular-nums text-slate-600 whitespace-nowrap">
                                 {{ $res->customer_phone }}
                             </td>
-                            <td class="py-3 px-4 font-mono tabular-nums font-bold text-indigo-700 whitespace-nowrap">
+                            <td data-label="Fecha y Hora" class="py-3 px-4 font-mono tabular-nums font-bold text-indigo-700 whitespace-nowrap">
                                 <div>{{ $res->reservation_date ? \Carbon\Carbon::parse($res->reservation_date)->format('d/m/Y') : $res->created_at->format('d/m/Y') }}</div>
                                 <div class="text-[11px] text-indigo-500">{{ $res->reservation_time }} hrs</div>
                             </td>
-                            <td class="py-3 px-4 text-center font-bold text-slate-700 tabular-nums whitespace-nowrap">
+                            <td data-label="Comensales" class="py-3 px-4 text-center font-bold text-slate-700 tabular-nums whitespace-nowrap">
                                 {{ $res->guests_count }} pers.
                             </td>
-                            <td class="py-3 px-4 whitespace-nowrap">
+                            <td data-label="Estado" class="py-3 px-4 whitespace-nowrap">
                                 @if($res->status === 'reserved')
                                     @if($res->isWithinBlockingWindow())
                                         <span class="px-2.5 py-1 rounded-lg text-[11px] font-black bg-indigo-600 text-white">
@@ -423,7 +423,7 @@
                                     </span>
                                 @endif
                             </td>
-                            <td class="py-3 px-4 text-right whitespace-nowrap">
+                            <td data-label="Acción" class="py-3 px-4 text-right whitespace-nowrap">
                                 @if($isSeatedActive && $resTable && $resTable->canBeManagedBy(auth()->user()))
                                     <a href="{{ route('waiter.orders.create', $resTable) }}" class="touch-target inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[11px] shadow-xs transition">
                                         <span>➕ Tomar Pedido</span>
@@ -439,7 +439,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="py-8 text-center text-slate-400">
+                            <td colspan="7" class="empty-state-cell py-8 text-center text-slate-400">
                                 No hay reservas registradas en el sistema.
                             </td>
                         </tr>

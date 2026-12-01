@@ -244,7 +244,7 @@
                 ⏱️ Se ocultan automáticamente a los 30 minutos
             </span>
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             <template x-for="cancel in cancellations.slice(0, 4)" :key="cancel.id">
                 <div class="bg-white p-3 rounded-xl border border-rose-200 text-xs shadow-xs">
                     <div class="flex items-center justify-between font-bold text-slate-900">
@@ -267,12 +267,12 @@
     </div>
 
     <!-- Empty Bar State -->
-    <div x-show="orders.length === 0" class="bg-white rounded-3xl p-16 text-center border-2 border-dashed border-slate-200 shadow-sm">
-        <div class="inline-flex items-center justify-center w-20 h-20 rounded-full bg-cyan-50 text-cyan-600 text-4xl mb-3">
+    <div x-show="orders.length === 0" class="bg-white rounded-3xl p-8 sm:p-14 text-center border-2 border-dashed border-slate-200 shadow-sm">
+        <div class="inline-flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-cyan-50 text-cyan-600 text-3xl sm:text-4xl mb-3">
             🍹
         </div>
-        <h2 class="text-2xl font-black text-slate-900">¡Barra al día! No hay bebidas ni cócteles pendientes</h2>
-        <p class="text-sm text-slate-500 mt-1 max-w-md mx-auto">
+        <h2 class="text-xl sm:text-2xl font-black text-slate-900">¡Barra al día! No hay bebidas ni cócteles pendientes</h2>
+        <p class="text-xs sm:text-sm text-slate-500 mt-1 max-w-md mx-auto">
             Las bebidas, cócteles y limonadas que tomen los mozos aparecerán aquí automáticamente vinculadas al número de su comanda.
         </p>
     </div>
@@ -396,7 +396,7 @@
 
     <!-- Dispatched Drinks Drawer / Modal -->
     <div x-show="showDispatchedDrawer" x-cloak class="fixed inset-0 z-50 flex items-center justify-end p-0 bg-slate-900/60 backdrop-blur-xs">
-        <div @click.outside="showDispatchedDrawer = false" class="bg-white h-full w-full max-w-md p-6 shadow-2xl flex flex-col justify-between overflow-y-auto">
+        <div @click.outside="showDispatchedDrawer = false" class="bg-white h-[100dvh] w-full max-w-md p-5 sm:p-6 shadow-2xl flex flex-col justify-between overflow-y-auto">
             <div>
                 <div class="flex items-center justify-between border-b border-slate-100 pb-4">
                     <div class="flex items-center gap-2">

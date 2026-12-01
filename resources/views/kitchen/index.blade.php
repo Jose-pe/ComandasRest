@@ -169,63 +169,63 @@
 }" class="space-y-6">
 
     <!-- Top KDS Control Bar -->
-    <div class="bg-slate-900 text-white p-4 sm:p-5 rounded-2xl shadow-xl flex flex-col md:flex-row md:items-center md:justify-between gap-4 border border-slate-800">
+    <div class="bg-slate-900 text-white p-3.5 sm:p-5 rounded-2xl shadow-xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4 border border-slate-800">
         <!-- Title & Clock -->
-        <div class="flex items-center gap-4">
-            <div class="w-12 h-12 rounded-xl bg-orange-500/20 text-orange-400 flex items-center justify-center text-2xl border border-orange-500/30">
+        <div class="flex items-center gap-3 sm:gap-4 min-w-0">
+            <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-orange-500/20 text-orange-400 flex items-center justify-center text-xl sm:text-2xl border border-orange-500/30 shrink-0">
                 👨‍🍳
             </div>
-            <div>
-                <div class="flex items-center gap-3">
-                    <h1 class="text-xl sm:text-2xl font-black tracking-tight text-white">Pantalla de Cocina (KDS)</h1>
-                    <span class="px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
+            <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h1 class="fluid-heading font-black tracking-tight text-white">Pantalla de Cocina (KDS)</h1>
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
                         <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Tiempo Real
                     </span>
                 </div>
-                <div class="flex items-center gap-3 text-xs text-slate-400 mt-0.5">
-                    <span class="font-mono text-amber-400 font-bold" x-text="'Reloj: ' + currentTime"></span>
+                <div class="flex flex-wrap items-center gap-2 text-[11px] sm:text-xs text-slate-400 mt-0.5">
+                    <span class="font-mono tabular-nums text-amber-400 font-bold" x-text="'Reloj: ' + currentTime"></span>
                     <span>&bull;</span>
-                    <span x-text="'Última sinc.: ' + lastUpdated"></span>
+                    <span class="tabular-nums" x-text="'Última sinc.: ' + lastUpdated"></span>
                 </div>
             </div>
         </div>
 
         <!-- Controls: Switch to Bar (Admin only), Sound toggle, Dispatched history drawer, Counter -->
-        <div class="flex flex-wrap items-center gap-3">
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
             @if(auth()->user()->isAdmin())
-                <a href="{{ route('bar.index') }}" class="px-3.5 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 text-xs font-bold transition">
+                <a href="{{ route('bar.index') }}" class="touch-target px-3 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 text-xs font-bold transition inline-flex items-center">
                     🍹 Ver Pantalla Bar
                 </a>
             @endif
 
             <!-- Active Counter Pill -->
-            <div class="px-4 py-2 rounded-xl bg-slate-800 border border-slate-700 flex items-center gap-2">
-                <span class="text-xs text-slate-400 font-semibold uppercase tracking-wider">Por Cocinar:</span>
-                <span class="text-lg font-black text-white" x-text="orders.length"></span>
+            <div class="px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-slate-800 border border-slate-700 flex items-center gap-2">
+                <span class="text-[11px] sm:text-xs text-slate-400 font-semibold uppercase tracking-wider">Por Cocinar:</span>
+                <span class="text-base sm:text-lg font-black text-white tabular-nums" x-text="orders.length"></span>
             </div>
 
             <!-- Sound Bell Chime Toggle -->
             <button @click="soundEnabled = !soundEnabled; if(soundEnabled && window.playKitchenBell) window.playKitchenBell();"
                     type="button"
-                    class="px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 border"
+                    class="touch-target px-3 py-1.5 sm:py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 border cursor-pointer"
                     :class="soundEnabled ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 hover:bg-amber-500/30' : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'">
-                <span x-text="soundEnabled ? '🔔 Timbre Activo' : '🔕 Timbre Silenciado'"></span>
+                <span x-text="soundEnabled ? '🔔 Timbre Activo' : '🔕 Silenciado'"></span>
             </button>
 
             <!-- Test sound button -->
             <button @click="if(window.playKitchenBell) window.playKitchenBell()"
                     type="button"
                     title="Probar sonido campana de cocina"
-                    class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-bold">
+                    class="touch-target px-3 py-1.5 sm:py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-bold cursor-pointer">
                 Ding! 🛎️
             </button>
 
             <!-- Toggle Dispatched Orders History -->
             <button @click="showDispatchedDrawer = !showDispatchedDrawer"
                     type="button"
-                    class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition flex items-center gap-1.5">
+                    class="touch-target px-3 py-1.5 sm:py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
                 <span>📋 Despachados</span>
-                <span class="px-1.5 py-0.2 bg-slate-700 rounded-md text-[11px]" x-text="dispatchedOrders.length"></span>
+                <span class="px-1.5 py-0.2 bg-slate-700 rounded-md text-[11px] tabular-nums" x-text="dispatchedOrders.length"></span>
             </button>
         </div>
     </div>
@@ -287,21 +287,21 @@
     </div>
 
     <!-- Empty Kitchen State -->
-    <div x-show="orders.length === 0" class="bg-white rounded-3xl p-16 text-center border-2 border-dashed border-slate-200 shadow-sm">
-        <div class="inline-flex items-center justify-center w-20 h-20 rounded-full bg-emerald-50 text-emerald-600 text-4xl mb-3">
+    <div x-show="orders.length === 0" class="bg-white rounded-3xl p-8 sm:p-16 text-center border-2 border-dashed border-slate-200 shadow-sm">
+        <div class="inline-flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-emerald-50 text-emerald-600 text-3xl sm:text-4xl mb-3">
             🎉
         </div>
-        <h2 class="text-2xl font-black text-slate-900">¡Cocina al día! No hay pedidos pendientes</h2>
-        <p class="text-sm text-slate-500 mt-1 max-w-md mx-auto">
+        <h2 class="text-xl sm:text-2xl font-black text-slate-900">¡Cocina al día! No hay pedidos pendientes</h2>
+        <p class="text-xs sm:text-sm text-slate-500 mt-1 max-w-md mx-auto">
             Los platos de las comandas que tomen los mozos aparecerán aquí automáticamente en tiempo real con su semáforo de tiempo.
         </p>
     </div>
 
     <!-- Active Orders Grid -->
-    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6" x-show="orders.length > 0">
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6" x-show="orders.length > 0">
         <template x-for="order in orders" :key="order.id">
             <!-- Order Card with dynamic Traffic Light styling -->
-            <div class="rounded-3xl p-6 shadow-md transition-all flex flex-col justify-between"
+            <div class="rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-md transition-all flex flex-col justify-between"
                  :class="{
                      'bg-white border-4 border-slate-200 text-slate-800 shadow-slate-200': order.timer_status === 'white',
                      'bg-amber-100 border-4 border-amber-400 text-amber-950 shadow-amber-300/40 ring-4 ring-amber-200/50': order.timer_status === 'yellow',
@@ -418,7 +418,7 @@
 
     <!-- Dispatched Orders Drawer / Modal -->
     <div x-show="showDispatchedDrawer" x-cloak class="fixed inset-0 z-50 flex items-center justify-end p-0 bg-slate-900/60 backdrop-blur-xs">
-        <div @click.outside="showDispatchedDrawer = false" class="bg-white h-full w-full max-w-md p-6 shadow-2xl flex flex-col justify-between overflow-y-auto">
+        <div @click.outside="showDispatchedDrawer = false" class="bg-white h-[100dvh] w-full max-w-md p-5 sm:p-6 shadow-2xl flex flex-col justify-between overflow-y-auto">
             <div>
                 <div class="flex items-center justify-between border-b border-slate-100 pb-4">
                     <div class="flex items-center gap-2">

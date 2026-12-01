@@ -53,22 +53,22 @@
 }" class="space-y-8">
 
     <!-- Header bar -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-200">
         <div>
-            <div class="flex items-center gap-2.5">
-                <span class="text-2xl">🪑</span>
-                <h1 class="text-2xl font-black text-slate-900">Gestión de Mesas y Reservas</h1>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xl sm:text-2xl" aria-hidden="true">🪑</span>
+                <h1 class="fluid-heading font-black text-slate-900">Gestión de Mesas y Reservas</h1>
                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1.5">
                     <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Tiempo Real
                 </span>
             </div>
-            <p class="text-sm text-slate-500 mt-0.5">Administra la capacidad de las mesas, asigna reservas con datos del cliente y controla asistencias (Sentados / No Show / Canceladas)</p>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1">Administra la capacidad de las mesas, asigna reservas con datos del cliente y controla asistencias (Sentados / No Show / Canceladas)</p>
         </div>
         <div class="flex flex-wrap items-center gap-2.5">
-            <button @click="openReserve(null)" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md transition cursor-pointer">
+            <button @click="openReserve(null)" class="touch-target flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md transition cursor-pointer">
                 <span>📅 Reservar una Mesa</span>
             </button>
-            <button @click="showCreateModal = true" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs shadow-md transition cursor-pointer">
+            <button @click="showCreateModal = true" class="touch-target flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs shadow-md transition cursor-pointer">
                 <span>➕ Añadir Nueva Mesa</span>
             </button>
         </div>
@@ -286,22 +286,22 @@
         @endforelse
     </div>
 
-    <!-- Reservations History & Control Table -->
+    <!-- Reservations History & Control Table (Responsive Stacked Cards on Mobile / Full Table on Desktop) -->
     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <div class="p-5 border-b border-slate-200 flex items-center justify-between">
+        <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
                 <h2 class="text-base font-black text-slate-900 flex items-center gap-2">
-                    <span>📅</span> Registro y Control de Reservas de Mesas
+                    <span aria-hidden="true">📅</span> Registro y Control de Reservas de Mesas
                 </h2>
                 <p class="text-xs text-slate-500 mt-0.5">Seguimiento de reservas activas, clientes recibidos (sentados), inasistencias (no show) y cancelaciones</p>
             </div>
-            <button @click="openReserve(null)" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition cursor-pointer">
+            <button @click="openReserve(null)" type="button" class="touch-target px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition cursor-pointer self-start sm:self-center">
                 + Nueva Reserva
             </button>
         </div>
 
-        <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse">
+        <div class="responsive-table-wrapper" role="region" aria-label="Tabla de registro y control de reservas" tabindex="0">
+            <table class="responsive-stack-table w-full text-left border-collapse">
                 <thead>
                     <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
                         <th class="py-3 px-4">Mesa</th>
@@ -315,21 +315,21 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-xs">
                     @forelse($reservationsHistory as $res)
-                        <tr class="hover:bg-slate-50/70 transition">
-                            <td class="py-3 px-4 font-black text-slate-900">{{ $res->table->table_number ?? 'Mesa' }}</td>
-                            <td class="py-3 px-4 font-bold text-slate-800">
-                                {{ $res->customer_name }}
+                        <tr class="hover:bg-slate-50/70 transition {{ $res->status === 'seated' ? 'row-highlight-seated' : '' }}">
+                            <td data-label="Mesa" class="py-3 px-4 font-black text-slate-900">{{ $res->table->table_number ?? 'Mesa' }}</td>
+                            <td data-label="Cliente" class="py-3 px-4 font-bold text-slate-800">
+                                <div>{{ $res->customer_name }}</div>
                                 @if($res->notes)
                                     <div class="text-[11px] text-slate-400 italic font-normal">"{{ $res->notes }}"</div>
                                 @endif
                             </td>
-                            <td class="py-3 px-4 font-mono text-slate-600">{{ $res->customer_phone }}</td>
-                            <td class="py-3 px-4 font-mono font-bold text-indigo-700">
+                            <td data-label="Celular" class="py-3 px-4 font-mono tabular-nums text-slate-600">{{ $res->customer_phone }}</td>
+                            <td data-label="Fecha y Hora" class="py-3 px-4 font-mono tabular-nums font-bold text-indigo-700">
                                 <div>{{ $res->reservation_date ?: $res->created_at->toDateString() }}</div>
                                 <div class="text-[11px] text-indigo-500">{{ $res->reservation_time }}</div>
                             </td>
-                            <td class="py-3 px-4 font-semibold text-slate-700">{{ $res->guests_count }} personas</td>
-                            <td class="py-3 px-4">
+                            <td data-label="Comensales" class="py-3 px-4 font-semibold text-slate-700">{{ $res->guests_count }} personas</td>
+                            <td data-label="Estado" class="py-3 px-4">
                                 @if($res->status === 'reserved')
                                     @if($res->isWithinBlockingWindow())
                                         <span class="px-2.5 py-1 rounded-lg text-[11px] font-black bg-indigo-600 text-white shadow-xs">
@@ -354,14 +354,14 @@
                                     </span>
                                 @endif
                             </td>
-                            <td class="py-3 px-4 text-right">
+                            <td data-label="Acciones" class="py-3 px-4 text-right">
                                 @if($res->status === 'reserved')
-                                    <div class="inline-flex items-center gap-1.5">
+                                    <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
                                         <form method="POST" action="{{ route('admin.reservations.status', $res) }}" class="inline">
                                             @csrf
                                             @method('PATCH')
                                             <input type="hidden" name="status" value="seated">
-                                            <button type="submit" class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] cursor-pointer">
+                                            <button type="submit" class="touch-target px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] cursor-pointer">
                                                 ✅ Recibido
                                             </button>
                                         </form>
@@ -369,7 +369,7 @@
                                             @csrf
                                             @method('PATCH')
                                             <input type="hidden" name="status" value="no_show">
-                                            <button type="submit" class="px-2 py-1 rounded bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-[10px] cursor-pointer">
+                                            <button type="submit" class="touch-target px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-[10px] cursor-pointer">
                                                 🚫 No Show
                                             </button>
                                         </form>
@@ -377,13 +377,13 @@
                                             @csrf
                                             @method('PATCH')
                                             <input type="hidden" name="status" value="cancelled">
-                                            <button type="submit" class="px-2 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white font-bold text-[10px] cursor-pointer">
+                                            <button type="submit" class="touch-target px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[10px] cursor-pointer">
                                                 ❌ Cancelar
                                             </button>
                                         </form>
                                     </div>
                                 @else
-                                    <span class="text-[11px] text-slate-400 font-mono">
+                                    <span class="text-[11px] text-slate-400 font-mono tabular-nums">
                                         {{ $res->resolved_at ? $res->resolved_at->format('H:i') : $res->updated_at->format('H:i') }}
                                     </span>
                                 @endif
@@ -391,7 +391,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="py-8 text-center text-slate-400">
+                            <td colspan="7" class="empty-state-cell py-8 text-center text-slate-400">
                                 No hay reservas registradas todavía.
                             </td>
                         </tr>
@@ -402,13 +402,13 @@
     </div>
 
     <!-- RESERVE TABLE MODAL -->
-    <div x-show="showReserveModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-        <div @click.outside="showReserveModal = false" class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 border-2 border-indigo-200">
+    <div x-show="showReserveModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
+        <div @click.outside="showReserveModal = false" class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-4 border-2 border-indigo-200 max-h-[90dvh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h2 class="text-lg font-black text-indigo-950 flex items-center gap-2">
                     <span>📅</span> Reservar Mesa
                 </h2>
-                <button @click="showReserveModal = false" type="button" class="text-slate-400 hover:text-slate-600 font-bold text-xl">&times;</button>
+                <button @click="showReserveModal = false" type="button" aria-label="Cerrar modal" class="touch-target text-slate-400 hover:text-slate-600 font-bold text-xl">&times;</button>
             </div>
 
             <form method="POST" action="{{ route('admin.reservations.store') }}" class="space-y-4">
@@ -416,7 +416,7 @@
 
                 <div>
                     <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Seleccionar Mesa a Reservar *</label>
-                    <select name="dining_table_id" x-model="reserveData.dining_table_id" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white font-semibold">
+                    <select name="dining_table_id" x-model="reserveData.dining_table_id" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white font-semibold">
                         <option value="">-- Elige una mesa disponible --</option>
                         @foreach($tables as $t)
                             @if($t->status !== 'occupied')
@@ -428,30 +428,30 @@
 
                 <div>
                     <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Nombre de la Persona que Reserva *</label>
-                    <input type="text" name="customer_name" x-model="reserveData.customer_name" required placeholder="Ej. Familia Rodríguez / Sr. Alberto Gómez" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    <input type="text" name="customer_name" x-model="reserveData.customer_name" required placeholder="Ej. Familia Rodríguez / Sr. Alberto Gómez" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
                 </div>
 
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Número de Celular *</label>
-                        <input type="text" name="customer_phone" x-model="reserveData.customer_phone" required placeholder="Ej. 987 654 321" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                        <input type="text" name="customer_phone" x-model="reserveData.customer_phone" required placeholder="Ej. 987 654 321" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
                     </div>
 
                     <div>
                         <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Número de Comensales *</label>
-                        <input type="number" name="guests_count" x-model="reserveData.guests_count" min="1" max="50" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                        <input type="number" name="guests_count" x-model="reserveData.guests_count" min="1" max="50" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Fecha de la Reserva (Perú) *</label>
-                        <input type="date" name="reservation_date" x-model="reserveData.reservation_date" min="{{ now()->toDateString() }}" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono tabular-nums focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                        <input type="date" name="reservation_date" x-model="reserveData.reservation_date" min="{{ now()->toDateString() }}" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono tabular-nums focus:ring-2 focus:ring-indigo-500 focus:outline-none">
                     </div>
 
                     <div>
                         <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Hora de la Reserva (Perú) *</label>
-                        <input type="time" name="reservation_time" x-model="reserveData.reservation_time" :min="reserveData.reservation_date === '{{ now()->toDateString() }}' ? '{{ now()->format('H:i') }}' : '00:00'" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono tabular-nums focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                        <input type="time" name="reservation_time" x-model="reserveData.reservation_time" :min="reserveData.reservation_date === '{{ now()->toDateString() }}' ? '{{ now()->format('H:i') }}' : '00:00'" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono tabular-nums focus:ring-2 focus:ring-indigo-500 focus:outline-none">
                     </div>
                 </div>
 

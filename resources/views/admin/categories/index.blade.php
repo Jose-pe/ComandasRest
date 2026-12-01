@@ -37,19 +37,19 @@
     }
 }" class="space-y-6">
 
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-200">
         <div>
-            <div class="flex items-center gap-2.5">
-                <span class="text-2xl">🏷️</span>
-                <h1 class="text-2xl font-black text-slate-900">Categorías de la Carta (Cocina y Bar)</h1>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xl sm:text-2xl" aria-hidden="true">🏷️</span>
+                <h1 class="fluid-heading font-black text-slate-900">Categorías de la Carta (Cocina y Bar)</h1>
                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1.5">
                     <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Tiempo Real
                 </span>
             </div>
-            <p class="text-sm text-slate-500 mt-0.5">Define si los productos de cada categoría se envían a la pantalla de <strong>Cocina (🍳)</strong> o a la pantalla de <strong>Bar (🍹)</strong></p>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1">Define si los productos de cada categoría se envían a la pantalla de <strong>Cocina (🍳)</strong> o a la pantalla de <strong>Bar (🍹)</strong></p>
         </div>
-        <div>
-            <button @click="showCreateModal = true" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-sm shadow-md transition cursor-pointer">
+        <div class="shrink-0">
+            <button @click="showCreateModal = true" class="touch-target w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs sm:text-sm shadow-md transition cursor-pointer">
                 <span>➕ Nueva Categoría</span>
             </button>
         </div>

@@ -40,19 +40,19 @@
 }" class="space-y-6">
 
     <!-- Header & Action Button -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-200">
         <div>
-            <div class="flex items-center gap-2.5">
-                <span class="text-2xl">📋</span>
-                <h1 class="text-2xl font-black text-slate-900">Carta y Menú del Restaurante</h1>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xl sm:text-2xl" aria-hidden="true">📋</span>
+                <h1 class="fluid-heading font-black text-slate-900">Carta y Menú del Restaurante</h1>
                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1.5">
                     <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Tiempo Real
                 </span>
             </div>
-            <p class="text-sm text-slate-500 mt-0.5">Ingresa nuevos platos a la carta, modifica precios en Soles (S/.) y administra la disponibilidad</p>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1">Ingresa nuevos platos a la carta, modifica precios en Soles (S/.) y administra la disponibilidad</p>
         </div>
-        <div>
-            <button @click="showCreateModal = true" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-sm shadow-md shadow-amber-500/20 transition cursor-pointer">
+        <div class="shrink-0">
+            <button @click="showCreateModal = true" class="touch-target w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs sm:text-sm shadow-md shadow-amber-500/20 transition cursor-pointer">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                 <span>Ingresar Nuevo Plato</span>
             </button>
@@ -60,26 +60,26 @@
     </div>
 
     <!-- Filters & Search -->
-    <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <div class="bg-white p-3.5 sm:p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <!-- Category Tabs -->
-        <div class="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 text-xs font-semibold">
-            <a href="{{ route('admin.dishes.index') }}" class="px-3 py-1.5 rounded-lg transition whitespace-nowrap {{ !request('category_id') ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 text-xs font-semibold">
+            <a href="{{ route('admin.dishes.index') }}" class="touch-target inline-flex items-center px-3 py-1.5 rounded-lg transition whitespace-nowrap {{ !request('category_id') ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
                 Todos ({{ $dishes->total() }})
             </a>
             @foreach($categories as $category)
-                <a href="{{ route('admin.dishes.index', ['category_id' => $category->id]) }}" class="px-3 py-1.5 rounded-lg transition whitespace-nowrap {{ request('category_id') == $category->id ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
+                <a href="{{ route('admin.dishes.index', ['category_id' => $category->id]) }}" class="touch-target inline-flex items-center gap-1 px-3 py-1.5 rounded-lg transition whitespace-nowrap {{ request('category_id') == $category->id ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
                     <span>{{ $category->icon }}</span> {{ $category->name }} ({{ $category->dishes_count }})
                 </a>
             @endforeach
         </div>
 
         <!-- Search input -->
-        <form method="GET" action="{{ route('admin.dishes.index') }}" class="flex items-center gap-2">
+        <form method="GET" action="{{ route('admin.dishes.index') }}" class="flex items-center gap-2 w-full lg:w-auto shrink-0">
             @if(request('category_id'))
                 <input type="hidden" name="category_id" value="{{ request('category_id') }}">
             @endif
-            <input type="text" name="search" value="{{ request('search') }}" placeholder="Buscar plato..." class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none w-48 sm:w-64">
-            <button type="submit" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-bold transition">
+            <input type="search" name="search" value="{{ request('search') }}" placeholder="Buscar plato..." class="touch-target flex-1 lg:w-64 px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none">
+            <button type="submit" class="touch-target px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-bold transition cursor-pointer shrink-0">
                 Buscar
             </button>
         </form>
@@ -164,26 +164,26 @@
     </div>
 
     <!-- CREATE DISH MODAL -->
-    <div x-show="showCreateModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-        <div @click.outside="showCreateModal = false" class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+    <div x-show="showCreateModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
+        <div @click.outside="showCreateModal = false" class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h2 class="text-lg font-black text-slate-900 flex items-center gap-2">
                     <span>➕</span> Ingresar Nuevo Plato a la Carta
                 </h2>
-                <button @click="showCreateModal = false" class="text-slate-400 hover:text-slate-600 font-bold text-xl">&times;</button>
+                <button @click="showCreateModal = false" aria-label="Cerrar modal" class="touch-target text-slate-400 hover:text-slate-600 font-bold text-xl">&times;</button>
             </div>
 
             <form method="POST" action="{{ route('admin.dishes.store') }}" class="space-y-4">
                 @csrf
                 <div>
                     <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Nombre del Plato *</label>
-                    <input type="text" name="name" required placeholder="Ej. Lomo Saltado Criollo" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                    <input type="text" name="name" required placeholder="Ej. Lomo Saltado Criollo" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
                 </div>
 
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Categoría *</label>
-                        <select name="category_id" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none bg-white">
+                        <select name="category_id" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none bg-white">
                             @foreach($categories as $category)
                                 <option value="{{ $category->id }}">{{ $category->icon }} {{ $category->name }}</option>
                             @endforeach
@@ -191,17 +191,17 @@
                     </div>
                     <div>
                         <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Precio (S/.) *</label>
-                        <input type="number" step="0.50" min="0" name="price" required placeholder="35.00" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                        <input type="number" step="0.50" min="0" name="price" required placeholder="35.00" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Tiempo Est. (Minutos)</label>
-                        <input type="number" name="estimated_minutes" value="15" min="1" max="180" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                        <input type="number" name="estimated_minutes" value="15" min="1" max="180" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
                     </div>
-                    <div class="flex items-center pt-5">
-                        <label class="flex items-center gap-2 cursor-pointer text-sm font-semibold text-slate-700">
+                    <div class="flex items-center sm:pt-5">
+                        <label class="touch-target flex items-center gap-2 cursor-pointer text-sm font-semibold text-slate-700">
                             <input type="checkbox" name="is_available" value="1" checked class="rounded text-amber-500 focus:ring-amber-400 w-4 h-4">
                             <span>Disponible ahora</span>
                         </label>
@@ -214,21 +214,21 @@
                 </div>
 
                 <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-                    <button type="button" @click="showCreateModal = false" class="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-semibold text-xs">Cancelar</button>
-                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs shadow-md transition">Guardar en la Carta</button>
+                    <button type="button" @click="showCreateModal = false" class="touch-target px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-semibold text-xs">Cancelar</button>
+                    <button type="submit" class="touch-target px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs shadow-md transition">Guardar en la Carta</button>
                 </div>
             </form>
         </div>
     </div>
 
     <!-- EDIT DISH MODAL -->
-    <div x-show="showEditModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-        <div @click.outside="showEditModal = false" class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+    <div x-show="showEditModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
+        <div @click.outside="showEditModal = false" class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h2 class="text-lg font-black text-slate-900 flex items-center gap-2">
                     <span>✏️</span> Editar Plato de la Carta
                 </h2>
-                <button @click="showEditModal = false" class="text-slate-400 hover:text-slate-600 font-bold text-xl">&times;</button>
+                <button @click="showEditModal = false" aria-label="Cerrar modal" class="touch-target text-slate-400 hover:text-slate-600 font-bold text-xl">&times;</button>
             </div>
 
             <form :action="'/admin/platos/' + editDish.id" method="POST" class="space-y-4">
@@ -236,13 +236,13 @@
                 @method('PUT')
                 <div>
                     <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Nombre del Plato *</label>
-                    <input type="text" name="name" x-model="editDish.name" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                    <input type="text" name="name" x-model="editDish.name" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
                 </div>
 
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Categoría *</label>
-                        <select name="category_id" x-model="editDish.category_id" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none bg-white">
+                        <select name="category_id" x-model="editDish.category_id" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none bg-white">
                             @foreach($categories as $category)
                                 <option value="{{ $category->id }}">{{ $category->icon }} {{ $category->name }}</option>
                             @endforeach
@@ -250,17 +250,17 @@
                     </div>
                     <div>
                         <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Precio (S/.) *</label>
-                        <input type="number" step="0.50" min="0" name="price" x-model="editDish.price" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                        <input type="number" step="0.50" min="0" name="price" x-model="editDish.price" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Tiempo Est. (Minutos)</label>
-                        <input type="number" name="estimated_minutes" x-model="editDish.estimated_minutes" min="1" max="180" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                        <input type="number" name="estimated_minutes" x-model="editDish.estimated_minutes" min="1" max="180" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
                     </div>
-                    <div class="flex items-center pt-5">
-                        <label class="flex items-center gap-2 cursor-pointer text-sm font-semibold text-slate-700">
+                    <div class="flex items-center sm:pt-5">
+                        <label class="touch-target flex items-center gap-2 cursor-pointer text-sm font-semibold text-slate-700">
                             <input type="checkbox" name="is_available" value="1" :checked="editDish.is_available" class="rounded text-amber-500 focus:ring-amber-400 w-4 h-4">
                             <span>Disponible en Carta</span>
                         </label>

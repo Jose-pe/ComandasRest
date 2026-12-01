@@ -42,27 +42,27 @@
 }" class="max-w-4xl mx-auto space-y-6">
 
     <!-- Header bar -->
-    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div class="flex items-center gap-3">
-            <a href="{{ route('waiter.dashboard') }}" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition" title="Volver a mesas">
+    <div class="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+            <a href="{{ route('waiter.dashboard') }}" aria-label="Volver a mesas" class="touch-target p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition inline-flex items-center justify-center shrink-0" title="Volver a mesas">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
             </a>
-            <div>
-                <div class="flex items-center gap-2.5">
-                    <span class="text-2xl">🧾</span>
-                    <h1 class="text-2xl font-black text-slate-900">Cuenta Unificada: {{ $table->table_number }}</h1>
-                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase bg-amber-100 text-amber-800 border border-amber-300">
-                        {{ $activeOrders->count() }} Comanda(s) Activas
+            <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xl sm:text-2xl" aria-hidden="true">🧾</span>
+                    <h1 class="fluid-heading font-black text-slate-900">Cuenta Unificada: {{ $table->table_number }}</h1>
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase bg-amber-100 text-amber-800 border border-amber-300">
+                        {{ $activeOrders->count() }} Comanda(s)
                     </span>
                 </div>
                 <p class="text-xs text-slate-500 mt-0.5">
-                    Suma total en tiempo real de todas las comandas de esta mesa. Al cobrar, la mesa quedará libre automáticamente.
+                    Suma total en tiempo real en Soles (S/.). Al cobrar, la mesa quedará libre automáticamente.
                 </p>
             </div>
         </div>
 
-        <div class="flex items-center gap-2">
-            <a href="{{ route('waiter.orders.create', $table) }}" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs transition">
+        <div class="flex items-center gap-2 shrink-0">
+            <a href="{{ route('waiter.orders.create', $table) }}" class="touch-target w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs transition">
                 <span>➕ Añadir Más Platos</span>
             </a>
         </div>
@@ -115,15 +115,15 @@
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
         <!-- Left 2 Cols: Consolidated Items Table -->
-        <div class="lg:col-span-2 bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
+        <div class="lg:col-span-2 bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-slate-200 space-y-4">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                    <span>🍽️</span> Detalle Unificado de Consumos
+                    <span aria-hidden="true">🍽️</span> Detalle Unificado de Consumos
                 </h2>
-                <span class="text-xs text-slate-400 font-medium">Consolidado de toda la mesa</span>
+                <span class="text-xs text-slate-400 font-medium">Consolidado de la mesa</span>
             </div>
 
-            <div class="overflow-x-auto">
+            <div class="responsive-table-wrapper" role="region" aria-label="Detalle unificado de consumos" tabindex="0">
                 <table class="w-full text-left text-xs border-collapse">
                     <thead>
                         <tr class="bg-slate-50 text-[11px] font-extrabold uppercase text-slate-400 tracking-wider">

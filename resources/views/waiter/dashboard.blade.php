@@ -2,28 +2,36 @@
 
 @section('content')
 <div x-data="{
-    currentSignature: null,
-    lastSyncTime: '',
+    currentSignature: @js($liveSignature ?? null),
+    isSyncing: false,
     tableFilter: 'all',
     init() {
-        this.checkLiveStatus(true);
-        setInterval(() => this.checkLiveStatus(false), 3000);
+        const poll = () => {
+            if (!document.hidden) this.checkLiveStatus();
+        };
+        setInterval(poll, 5000);
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) this.checkLiveStatus();
+        });
     },
-    async checkLiveStatus(isFirst) {
+    async checkLiveStatus() {
+        if (this.isSyncing) return;
+        this.isSyncing = true;
         try {
-            const res = await fetch('{{ route('waiter.api.live') }}');
+            const res = await fetch('{{ route('waiter.api.live', ['compact' => 1]) }}', { cache: 'no-store' });
             const data = await res.json();
             if (data.success) {
-                this.lastSyncTime = new Date().toLocaleTimeString('es-ES');
-                if (isFirst) {
+                if (!this.currentSignature) {
                     this.currentSignature = data.signature;
-                } else if (this.currentSignature && data.signature !== this.currentSignature) {
+                } else if (data.signature !== this.currentSignature) {
                     this.currentSignature = data.signature;
                     window.location.reload();
                 }
             }
         } catch (e) {
             console.error('Error syncing waiter tables:', e);
+        } finally {
+            this.isSyncing = false;
         }
     }
 }" class="space-y-4 sm:space-y-6">
@@ -119,40 +127,63 @@
         </div>
     @endif
 
-    <!-- 3 Official States Summary Cards for the Waiter (Compact 3-col on mobile) -->
-    <div class="grid grid-cols-3 gap-2 sm:gap-4">
-        <!-- 1. En curso / En Cocina -->
-        <a href="{{ route('waiter.my-orders', ['status' => 'cooking']) }}" class="p-3 sm:p-4 rounded-2xl bg-white border-2 border-blue-100 hover:border-blue-300 shadow-sm transition flex flex-col sm:flex-row sm:items-center justify-between gap-2 group">
-            <div>
-                <span class="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-blue-600 block">1. Estado</span>
-                <h3 class="text-xs sm:text-sm font-black text-slate-900 group-hover:text-blue-600 transition leading-tight">En Cocina</h3>
-                <span class="hidden sm:inline text-xs text-slate-400">Preparando</span>
+    <!-- 4 Clear Comanda States Summary Cards (2x2 on Phones, 4 Columns on Tablets & Desktop) -->
+    @php
+        $activeCount = $myActiveOrdersCount ?? ($myCookingOrdersCount + $myReadyOrdersCount);
+    @endphp
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3.5">
+        <!-- 1. Activas -->
+        <a href="{{ route('waiter.my-orders', ['status' => 'active']) }}" class="touch-target p-3.5 sm:p-4 rounded-2xl bg-white border-2 border-slate-200 border-l-4 border-l-amber-500 hover:border-amber-400 shadow-xs transition flex items-center justify-between gap-2 group">
+            <div class="min-w-0">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-600 flex items-center gap-1">
+                    <span aria-hidden="true">🔥</span> Comandas
+                </span>
+                <h3 class="text-sm sm:text-base font-black text-slate-900 group-hover:text-amber-700 transition leading-tight mt-0.5">Activas</h3>
+                <span class="text-[10px] sm:text-xs text-slate-500 block">En curso + listas</span>
             </div>
-            <div class="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-black text-base sm:text-xl">
+            <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-slate-900 text-amber-400 flex items-center justify-center font-black font-mono tabular-nums text-lg sm:text-2xl shrink-0 shadow-xs">
+                {{ $activeCount }}
+            </div>
+        </a>
+
+        <!-- 2. Cocina y Bar -->
+        <a href="{{ route('waiter.my-orders', ['status' => 'cooking']) }}" class="touch-target p-3.5 sm:p-4 rounded-2xl bg-white border-2 border-blue-100 border-l-4 border-l-blue-600 hover:border-blue-400 shadow-xs transition flex items-center justify-between gap-2 group">
+            <div class="min-w-0">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-blue-600 flex items-center gap-1">
+                    <span aria-hidden="true">🍳</span> Preparando
+                </span>
+                <h3 class="text-sm sm:text-base font-black text-slate-900 group-hover:text-blue-700 transition leading-tight mt-0.5">Cocina y Bar</h3>
+                <span class="text-[10px] sm:text-xs text-slate-500 block">En proceso</span>
+            </div>
+            <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-blue-100 text-blue-800 flex items-center justify-center font-black font-mono tabular-nums text-lg sm:text-2xl shrink-0">
                 {{ $myCookingOrdersCount }}
             </div>
         </a>
 
-        <!-- 2. Listas para servir -->
-        <a href="{{ route('waiter.my-orders', ['status' => 'ready']) }}" class="p-3 sm:p-4 rounded-2xl bg-white border-2 {{ $myReadyOrdersCount > 0 ? 'border-emerald-400 ring-2 ring-emerald-100 animate-pulse-slow' : 'border-emerald-100' }} hover:border-emerald-400 shadow-sm transition flex flex-col sm:flex-row sm:items-center justify-between gap-2 group">
-            <div>
-                <span class="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-emerald-600 block">2. Estado</span>
-                <h3 class="text-xs sm:text-sm font-black text-slate-900 group-hover:text-emerald-600 transition leading-tight">Listas</h3>
-                <span class="hidden sm:inline text-xs text-slate-400">Para servir</span>
+        <!-- 3. Para Servir -->
+        <a href="{{ route('waiter.my-orders', ['status' => 'ready']) }}" class="touch-target p-3.5 sm:p-4 rounded-2xl {{ $myReadyOrdersCount > 0 ? 'bg-emerald-50/70 border-emerald-400 ring-2 ring-emerald-100 animate-pulse-slow' : 'bg-white border-emerald-100' }} border-2 border-l-4 border-l-emerald-600 hover:border-emerald-500 shadow-xs transition flex items-center justify-between gap-2 group">
+            <div class="min-w-0">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 flex items-center gap-1">
+                    <span aria-hidden="true">🔔</span> Despachadas
+                </span>
+                <h3 class="text-sm sm:text-base font-black text-slate-900 group-hover:text-emerald-700 transition leading-tight mt-0.5">Para Servir</h3>
+                <span class="text-[10px] sm:text-xs text-emerald-700 font-semibold block">{{ $myReadyOrdersCount > 0 ? '¡Recoger ahora!' : 'Listas en pase' }}</span>
             </div>
-            <div class="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-black text-base sm:text-xl">
+            <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl {{ $myReadyOrdersCount > 0 ? 'bg-emerald-600 text-white shadow-sm' : 'bg-emerald-100 text-emerald-800' }} flex items-center justify-center font-black font-mono tabular-nums text-lg sm:text-2xl shrink-0">
                 {{ $myReadyOrdersCount }}
             </div>
         </a>
 
-        <!-- 3. Cobradas -->
-        <a href="{{ route('waiter.my-orders', ['status' => 'paid']) }}" class="p-3 sm:p-4 rounded-2xl bg-white border-2 border-purple-100 hover:border-purple-300 shadow-sm transition flex flex-col sm:flex-row sm:items-center justify-between gap-2 group">
-            <div>
-                <span class="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-purple-600 block">3. Estado</span>
-                <h3 class="text-xs sm:text-sm font-black text-slate-900 group-hover:text-purple-600 transition leading-tight">Cobradas</h3>
-                <span class="hidden sm:inline text-xs text-slate-400">Liberadas hoy</span>
+        <!-- 4. Cobradas -->
+        <a href="{{ route('waiter.my-orders', ['status' => 'paid']) }}" class="touch-target p-3.5 sm:p-4 rounded-2xl bg-white border-2 border-purple-100 border-l-4 border-l-purple-600 hover:border-purple-400 shadow-xs transition flex items-center justify-between gap-2 group">
+            <div class="min-w-0">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-purple-600 flex items-center gap-1">
+                    <span aria-hidden="true">✅</span> Hoy
+                </span>
+                <h3 class="text-sm sm:text-base font-black text-slate-900 group-hover:text-purple-700 transition leading-tight mt-0.5">Cobradas</h3>
+                <span class="text-[10px] sm:text-xs text-slate-500 block">Liberadas hoy</span>
             </div>
-            <div class="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-black text-base sm:text-xl">
+            <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-purple-100 text-purple-800 flex items-center justify-center font-black font-mono tabular-nums text-lg sm:text-2xl shrink-0">
                 {{ $myPaidOrdersCount }}
             </div>
         </a>
@@ -183,16 +214,16 @@
 
             <!-- Quick Mobile Touch Filter Pills -->
             <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 text-xs font-bold">
-                <button type="button" @click="tableFilter = 'all'" class="touch-target px-3 py-1.5 rounded-xl transition whitespace-nowrap cursor-pointer" :class="tableFilter === 'all' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200'">
+                <button type="button" data-no-spinner="1" @click="tableFilter = 'all'" class="touch-target px-3 py-1.5 rounded-xl transition whitespace-nowrap cursor-pointer" :class="tableFilter === 'all' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200'">
                     Todas ({{ $tables->count() }})
                 </button>
-                <button type="button" @click="tableFilter = 'free'" class="touch-target px-3 py-1.5 rounded-xl transition whitespace-nowrap cursor-pointer" :class="tableFilter === 'free' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-white text-emerald-700 border border-emerald-200'">
+                <button type="button" data-no-spinner="1" @click="tableFilter = 'free'" class="touch-target px-3 py-1.5 rounded-xl transition whitespace-nowrap cursor-pointer" :class="tableFilter === 'free' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-white text-emerald-700 border border-emerald-200'">
                     🟢 Libres
                 </button>
-                <button type="button" @click="tableFilter = 'mine'" class="touch-target px-3 py-1.5 rounded-xl transition whitespace-nowrap cursor-pointer" :class="tableFilter === 'mine' ? 'bg-amber-500 text-slate-950 shadow-sm' : 'bg-white text-amber-800 border border-amber-200'">
+                <button type="button" data-no-spinner="1" @click="tableFilter = 'mine'" class="touch-target px-3 py-1.5 rounded-xl transition whitespace-nowrap cursor-pointer" :class="tableFilter === 'mine' ? 'bg-amber-500 text-slate-950 shadow-sm' : 'bg-white text-amber-800 border border-amber-200'">
                     🍽️ Mis Mesas
                 </button>
-                <button type="button" @click="tableFilter = 'reserved'" class="touch-target px-3 py-1.5 rounded-xl transition whitespace-nowrap cursor-pointer" :class="tableFilter === 'reserved' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white text-indigo-700 border border-indigo-200'">
+                <button type="button" data-no-spinner="1" @click="tableFilter = 'reserved'" class="touch-target px-3 py-1.5 rounded-xl transition whitespace-nowrap cursor-pointer" :class="tableFilter === 'reserved' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white text-indigo-700 border border-indigo-200'">
                     🔒 Reservadas
                 </button>
             </div>
@@ -213,7 +244,7 @@
                     $filterCategory = $isOccupied ? ($canManage ? 'mine' : 'other') : ($isReserved ? 'reserved' : 'free');
                 @endphp
                 <div x-show="tableFilter === 'all' || tableFilter === '{{ $filterCategory }}'"
-                     class="bg-white rounded-2xl p-3.5 sm:p-5 border-2 {{ $isOccupied ? ($canManage ? 'border-amber-400 shadow-amber-500/10 ring-2 ring-amber-100' : 'border-slate-300 bg-slate-50/70 opacity-85') : ($isReserved ? 'border-indigo-400 ring-2 ring-indigo-50 bg-indigo-50/20' : ($seatedRes ? 'border-emerald-400 ring-2 ring-emerald-100' : 'border-emerald-200 hover:border-emerald-400')) }} shadow-sm transition flex flex-col justify-between">
+                     class="contained-card bg-white rounded-2xl p-3.5 sm:p-5 border-2 {{ $isOccupied ? ($canManage ? 'border-amber-400 shadow-amber-500/10 ring-2 ring-amber-100' : 'border-slate-300 bg-slate-50/70 opacity-85') : ($isReserved ? 'border-indigo-400 ring-2 ring-indigo-50 bg-indigo-50/20' : ($seatedRes ? 'border-emerald-400 ring-2 ring-emerald-100' : 'border-emerald-200 hover:border-emerald-400')) }} shadow-sm transition flex flex-col justify-between">
                     <div>
                         <div class="flex items-center justify-between gap-1 mb-2">
                             <span class="text-xl sm:text-2xl" aria-hidden="true">{{ $isOccupied ? ($canManage ? '🍽️' : '🔒') : ($isReserved ? '🔒' : ($seatedRes ? '✅' : '✨')) }}</span>
@@ -343,8 +374,8 @@
         </div>
     </div>
 
-    <!-- Reservations List Available for Waiters in Real Time -->
-    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+    <!-- Reservations List Available for Waiters in Real Time (Below-the-fold deferred rendering) -->
+    <div class="deferred-section bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
         <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div>
                 <h2 class="text-base font-black text-slate-900 flex items-center gap-2">
@@ -376,7 +407,8 @@
                     @forelse($reservationsList ?? [] as $res)
                         @php
                             $resTable = $res->table;
-                            $isSeatedActive = $resTable && $resTable->current_seated_reservation && $resTable->current_seated_reservation->id === $res->id;
+                            $seatedForRes = $resTable?->current_seated_reservation;
+                            $isSeatedActive = $seatedForRes && $seatedForRes->id === $res->id;
                         @endphp
                         <tr class="hover:bg-slate-50/80 transition {{ $isSeatedActive ? 'row-highlight-seated bg-emerald-50/50' : '' }}">
                             <td data-label="Mesa" class="py-3 px-4 font-black text-slate-900 whitespace-nowrap">

@@ -2,44 +2,44 @@
 
 @section('content')
 <div x-data="{
-    showCancelModal: false,
-    cancelActionUrl: '',
-    cancelTitle: '',
-    cancelTargetDescription: '',
-    cancelReason: '',
-    currentSignature: null,
+    currentSignature: @js($liveSignature ?? null),
+    isSyncing: false,
 
     init() {
-        this.checkLiveStatus(true);
-        setInterval(() => this.checkLiveStatus(false), 3000);
+        const poll = () => {
+            if (!document.hidden) this.checkLiveStatus();
+        };
+        setInterval(poll, 5000);
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) this.checkLiveStatus();
+        });
     },
 
-    openCancelModal(url, title, description) {
-        this.cancelActionUrl = url;
-        this.cancelTitle = title;
-        this.cancelTargetDescription = description;
-        this.cancelReason = '';
-        this.showCancelModal = true;
-    },
-
-    async checkLiveStatus(isFirst) {
-        if (this.showCancelModal) return;
+    async checkLiveStatus() {
+        if (this.isSyncing) return;
+        this.isSyncing = true;
         try {
-            const res = await fetch('{{ route('waiter.api.live') }}');
+            const res = await fetch('{{ route('waiter.api.live', ['compact' => 1]) }}', { cache: 'no-store' });
             const data = await res.json();
             if (data.success) {
-                if (isFirst) {
+                if (!this.currentSignature) {
                     this.currentSignature = data.signature;
-                } else if (this.currentSignature && data.signature !== this.currentSignature) {
+                } else if (data.signature !== this.currentSignature) {
                     this.currentSignature = data.signature;
                     window.location.reload();
                 }
             }
         } catch (e) {
             console.error('Error checking live table bill:', e);
+        } finally {
+            this.isSyncing = false;
         }
     }
-}" class="max-w-4xl mx-auto space-y-6">
+}" class="max-w-6xl mx-auto space-y-5 sm:space-y-6">
+
+    @php
+        $totalUnitsCount = collect($consolidatedDishes)->sum('quantity');
+    @endphp
 
     <!-- Header bar -->
     <div class="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -51,21 +51,36 @@
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="text-xl sm:text-2xl" aria-hidden="true">🧾</span>
                     <h1 class="fluid-heading font-black text-slate-900">Cuenta Unificada: {{ $table->table_number }}</h1>
-                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase bg-amber-100 text-amber-800 border border-amber-300">
-                        {{ $activeOrders->count() }} Comanda(s)
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase bg-amber-100 text-amber-900 border border-amber-300">
+                        {{ $activeOrders->count() }} {{ $activeOrders->count() === 1 ? 'Comanda' : 'Comandas' }}
                     </span>
                 </div>
-                <p class="text-xs text-slate-500 mt-0.5">
+                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
                     Suma total en tiempo real en Soles (S/.). Al cobrar, la mesa quedará libre automáticamente.
                 </p>
             </div>
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
-            <a href="{{ route('waiter.orders.create', $table) }}" class="touch-target w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs transition">
+            <a href="{{ route('waiter.orders.create', $table) }}" class="touch-target w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-300 font-extrabold text-xs sm:text-sm transition">
                 <span>➕ Añadir Más Platos</span>
             </a>
         </div>
+    </div>
+
+    <!-- Mobile & Tablet Quick Total Bar (Immediate Visibility Above the Fold) -->
+    <div class="xl:hidden bg-slate-900 text-white rounded-2xl p-4 shadow-md border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">Total Unificado a Cobrar</span>
+            <div class="flex items-baseline gap-2.5 mt-0.5">
+                <span class="text-2xl sm:text-3xl font-black font-mono tabular-nums text-amber-400">S/. {{ number_format($grandTotal, 2) }}</span>
+                <span class="text-xs font-semibold text-slate-300">{{ $totalUnitsCount }} ítems &bull; {{ $activeOrders->count() }} comanda(s)</span>
+            </div>
+        </div>
+        <a href="#cobrar-cuenta-box" data-no-spinner="1" class="touch-target inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-black text-xs sm:text-sm shadow-sm transition">
+            <span>💳 Ir a Cobrar</span>
+            <span aria-hidden="true">↓</span>
+        </a>
     </div>
 
     <!-- REAL-TIME NOTIFICATIONS FROM ADMINISTRATOR: APPROVED OR REJECTED DELETION REQUESTS -->
@@ -111,111 +126,224 @@
         </div>
     @endif
 
-    <!-- Main Grid: Consolidated items + Individual Comandas breakdown -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Main Grid: Consolidated items (7 cols) + Individual Comandas & Charge Box (5 cols) -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 sm:gap-6 items-start">
 
-        <!-- Left 2 Cols: Consolidated Items Table -->
-        <div class="lg:col-span-2 bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-slate-200 space-y-4">
-            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                    <span aria-hidden="true">🍽️</span> Detalle Unificado de Consumos
-                </h2>
-                <span class="text-xs text-slate-400 font-medium">Consolidado de la mesa</span>
+        <!-- Left / Main: DETALLE UNIFICADO DE CONSUMOS -->
+        <section aria-labelledby="detalle-unificado-heading" class="xl:col-span-7 bg-white rounded-2xl shadow-sm border-2 border-slate-200 overflow-hidden">
+            <!-- High-Contrast Section Header -->
+            <div class="bg-slate-900 text-white px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-lg shrink-0" aria-hidden="true">🍽️</span>
+                    <div>
+                        <h2 id="detalle-unificado-heading" class="text-sm sm:text-base font-black uppercase tracking-wide text-white">
+                            Detalle Unificado de Consumos
+                        </h2>
+                        <p class="text-[11px] text-slate-300 font-medium">Resumen consolidado de toda la mesa</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <span class="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-black text-xs tabular-nums">
+                        {{ $totalUnitsCount }} {{ $totalUnitsCount === 1 ? 'unidad' : 'unidades' }}
+                    </span>
+                </div>
             </div>
 
-            <div class="responsive-table-wrapper" role="region" aria-label="Detalle unificado de consumos" tabindex="0">
-                <table class="w-full text-left text-xs border-collapse">
-                    <thead>
-                        <tr class="bg-slate-50 text-[11px] font-extrabold uppercase text-slate-400 tracking-wider">
-                            <th class="py-2.5 px-3">Cant.</th>
-                            <th class="py-2.5 px-3">Plato / Bebida</th>
-                            <th class="py-2.5 px-3 text-right">Precio Unit.</th>
-                            <th class="py-2.5 px-3 text-right">Subtotal</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        @foreach($consolidatedDishes as $dish)
-                            <tr class="hover:bg-slate-50/60">
-                                <td class="py-3 px-3 font-black text-amber-600 text-sm">{{ $dish['quantity'] }}x</td>
-                                <td class="py-3 px-3">
-                                    <div class="font-extrabold text-slate-900 flex items-center gap-1.5">
-                                        <span>{{ $dish['dish_name'] }}</span>
-                                        @if(($dish['destination'] ?? 'kitchen') === 'bar')
-                                            <span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-cyan-100 text-cyan-800">🍹 Bar</span>
-                                        @else
-                                            <span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-orange-100 text-orange-800">🍳 Cocina</span>
-                                        @endif
-                                    </div>
-                                    @if(!empty($dish['notes']))
-                                        <div class="text-[11px] text-slate-400 italic">
-                                            Notas: {{ implode(', ', $dish['notes']) }}
+            <div class="p-4 sm:p-6 space-y-4">
+                <!-- Mobile & Narrow Tablet Card List (Zero Horizontal Scroll / Zero Hidden Columns) -->
+                <div class="md:hidden space-y-2.5">
+                    @foreach($consolidatedDishes as $dish)
+                        <div class="contained-card p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                            <div class="flex items-start justify-between gap-2.5">
+                                <div class="flex items-start gap-2.5 min-w-0">
+                                    <span class="px-2.5 py-1 rounded-xl bg-amber-500 text-slate-950 font-black font-mono text-sm leading-none shrink-0 shadow-xs">
+                                        {{ $dish['quantity'] }}x
+                                    </span>
+                                    <div class="min-w-0">
+                                        <div class="font-black text-sm sm:text-base text-slate-900 leading-snug">
+                                            {{ $dish['dish_name'] }}
                                         </div>
-                                    @endif
-                                </td>
-                                <td class="py-3 px-3 text-right font-mono text-slate-500">S/. {{ number_format($dish['price'], 2) }}</td>
-                                <td class="py-3 px-3 text-right font-mono font-black text-slate-900">S/. {{ number_format($dish['subtotal'], 2) }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-
-            <!-- Grand Total Bar -->
-            <div class="pt-4 border-t-2 border-slate-200 flex items-center justify-between text-base">
-                <span class="font-black text-slate-700">Total General de la Mesa:</span>
-                <span class="font-black font-mono text-2xl text-emerald-600">S/. {{ number_format($grandTotal, 2) }}</span>
-            </div>
-        </div>
-
-        <!-- Right 1 Col: Individual Comandas List + Charge CTA -->
-        <div class="space-y-4">
-
-            <!-- Comandas Individuales que componen esta cuenta -->
-            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 space-y-3">
-                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                    <span>🧾</span> Comandas de esta Mesa ({{ $activeOrders->count() }})
-                </h3>
-
-                <div class="space-y-2.5">
-                    @foreach($activeOrders as $order)
-                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
-                            <div class="flex items-center justify-between font-bold text-slate-800">
-                                <span class="font-mono text-slate-900">{{ $order->order_number }}</span>
-                                <span class="text-emerald-700 font-black font-mono">S/. {{ number_format($order->total, 2) }}</span>
+                                        <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                                            @if(($dish['destination'] ?? 'kitchen') === 'bar')
+                                                <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-cyan-100 text-cyan-900 border border-cyan-200">🍹 Bar</span>
+                                            @else
+                                                <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-orange-100 text-orange-900 border border-orange-200">🍳 Cocina</span>
+                                            @endif
+                                            <span class="text-[11px] font-mono tabular-nums font-semibold text-slate-500">
+                                                P. Unit: S/. {{ number_format($dish['price'], 2) }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="text-right shrink-0">
+                                    <span class="text-[10px] font-bold uppercase text-slate-400 block">Subtotal</span>
+                                    <span class="font-mono tabular-nums font-black text-base text-emerald-700">
+                                        S/. {{ number_format($dish['subtotal'], 2) }}
+                                    </span>
+                                </div>
                             </div>
 
-                            <!-- Individual 1x items inside this comanda (read-only on Cuenta view: no delete dish or cancel order buttons) -->
-                            <div class="space-y-1.5 pt-1 border-t border-slate-200/70">
-                                @foreach($order->items as $item)
-                                    <div class="flex items-center justify-between gap-2 text-[11px] text-slate-700 p-1 rounded">
-                                        <div>
-                                            <span class="px-1 py-0.2 rounded bg-amber-100 text-amber-800 font-black text-[10px]">1x</span>
-                                            <span class="font-semibold">{{ $item->dish_name }}</span>
+                            @if(!empty($dish['notes']))
+                                <div class="px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-medium italic">
+                                    📝 Notas: {{ implode(' · ', $dish['notes']) }}
+                                </div>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+
+                <!-- Tablet (768px+) & Desktop High-Contrast Table -->
+                <div class="hidden md:block responsive-table-wrapper rounded-xl border border-slate-200" role="region" aria-label="Detalle unificado de consumos" tabindex="0">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 border-b border-slate-200 text-[11px] font-black uppercase text-slate-600 tracking-wider">
+                                <th class="py-3 px-4 w-20">Cant.</th>
+                                <th class="py-3 px-4">Plato / Bebida</th>
+                                <th class="py-3 px-4 text-right whitespace-nowrap">Precio Unit.</th>
+                                <th class="py-3 px-4 text-right whitespace-nowrap">Subtotal</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-200/80 text-sm">
+                            @foreach($consolidatedDishes as $dish)
+                                <tr class="odd:bg-white even:bg-slate-50/60 hover:bg-amber-50/40 transition">
+                                    <td class="py-3.5 px-4 align-top">
+                                        <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 font-black font-mono text-sm">
+                                            {{ $dish['quantity'] }}x
+                                        </span>
+                                    </td>
+                                    <td class="py-3.5 px-4 align-top">
+                                        <div class="font-black text-slate-900 flex flex-wrap items-center gap-2">
+                                            <span>{{ $dish['dish_name'] }}</span>
+                                            @if(($dish['destination'] ?? 'kitchen') === 'bar')
+                                                <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-cyan-100 text-cyan-900 border border-cyan-200">🍹 Bar</span>
+                                            @else
+                                                <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-orange-100 text-orange-900 border border-orange-200">🍳 Cocina</span>
+                                            @endif
                                         </div>
-                                        <span class="font-mono tabular-nums text-slate-600 font-bold">S/. {{ number_format($item->price, 2) }}</span>
+                                        @if(!empty($dish['notes']))
+                                            <div class="mt-1 inline-block px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-xs text-amber-900 italic">
+                                                📝 {{ implode(' · ', $dish['notes']) }}
+                                            </div>
+                                        @endif
+                                    </td>
+                                    <td class="py-3.5 px-4 text-right font-mono tabular-nums font-semibold text-slate-600 whitespace-nowrap align-top">
+                                        S/. {{ number_format($dish['price'], 2) }}
+                                    </td>
+                                    <td class="py-3.5 px-4 text-right font-mono tabular-nums font-black text-base text-emerald-700 whitespace-nowrap align-top">
+                                        S/. {{ number_format($dish['subtotal'], 2) }}
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Prominent Grand Total Banner -->
+                <div class="p-4 sm:p-5 rounded-2xl bg-emerald-50 border-2 border-emerald-300 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <span class="font-black text-sm sm:text-base text-emerald-950 block">Total General de la Mesa</span>
+                        <span class="text-xs font-semibold text-emerald-700">{{ $activeOrders->count() }} comanda(s) &bull; {{ $totalUnitsCount }} unidad(es) consumidas</span>
+                    </div>
+                    <span class="font-black font-mono tabular-nums text-2xl sm:text-3xl text-emerald-700">
+                        S/. {{ number_format($grandTotal, 2) }}
+                    </span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Right Column (5 cols): COMANDAS DE ESTA MESA + Charge CTA -->
+        <div class="xl:col-span-5 space-y-5">
+
+            <!-- COMANDAS DE ESTA MESA (High Visibility Card Container) -->
+            <section aria-labelledby="comandas-mesa-heading" class="bg-white rounded-2xl shadow-sm border-2 border-slate-200 overflow-hidden">
+                <div class="bg-slate-800 text-white px-4 sm:px-5 py-3.5 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center text-base shrink-0" aria-hidden="true">🧾</span>
+                        <div>
+                            <h2 id="comandas-mesa-heading" class="text-sm sm:text-base font-black uppercase tracking-wide text-white">
+                                Comandas de esta Mesa
+                            </h2>
+                            <p class="text-[11px] text-slate-300">Desglose individual por pedido enviado</p>
+                        </div>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-black text-xs tabular-nums shrink-0">
+                        {{ $activeOrders->count() }}
+                    </span>
+                </div>
+
+                <div class="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-3.5">
+                    @foreach($activeOrders as $order)
+                        @php
+                            $orderIsReady = $order->status === 'ready';
+                        @endphp
+                        <article class="contained-card rounded-2xl border-2 {{ $orderIsReady ? 'border-emerald-300' : 'border-blue-200' }} bg-white overflow-hidden shadow-xs">
+                            <!-- Comanda Card Header -->
+                            <div class="px-3.5 py-3 {{ $orderIsReady ? 'bg-emerald-50/80 border-b border-emerald-200' : 'bg-blue-50/70 border-b border-blue-200' }} flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-mono font-black text-xs">
+                                        {{ $order->order_number }}
+                                    </span>
+                                    <span class="text-xs font-bold text-slate-600 font-mono tabular-nums">
+                                        🕒 {{ $order->created_at->format('H:i') }}
+                                    </span>
+                                    <span class="px-2 py-0.5 rounded-lg text-[11px] font-black {{ $orderIsReady ? 'bg-emerald-600 text-white' : 'bg-blue-600 text-white' }}">
+                                        {{ $orderIsReady ? '🔔 Para Servir' : '🍳 Cocina y Bar' }}
+                                    </span>
+                                </div>
+                                <span class="text-emerald-800 font-black font-mono tabular-nums text-base sm:text-lg">
+                                    S/. {{ number_format($order->total, 2) }}
+                                </span>
+                            </div>
+
+                            <!-- Individual 1x items inside this comanda (read-only on Cuenta view) -->
+                            <div class="divide-y divide-slate-100 px-3.5 py-1.5">
+                                @foreach($order->items as $item)
+                                    <div class="py-2 flex items-start justify-between gap-2.5">
+                                        <div class="flex items-start gap-2 min-w-0">
+                                            <span class="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200 font-black font-mono text-[11px] shrink-0">
+                                                {{ $item->quantity }}x
+                                            </span>
+                                            <div class="min-w-0">
+                                                <div class="font-bold text-xs sm:text-sm text-slate-900 leading-snug">
+                                                    {{ $item->dish_name }}
+                                                </div>
+                                                <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                                    @if($item->destination === 'bar')
+                                                        <span class="text-[10px] font-bold text-cyan-800 bg-cyan-50 px-1.5 py-0.2 rounded">🍹 Bar</span>
+                                                    @else
+                                                        <span class="text-[10px] font-bold text-orange-800 bg-orange-50 px-1.5 py-0.2 rounded">🍳 Cocina</span>
+                                                    @endif
+                                                    @if($item->notes)
+                                                        <span class="text-[11px] text-amber-800 italic">"{{ $item->notes }}"</span>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <span class="font-mono tabular-nums text-slate-800 font-extrabold text-xs sm:text-sm whitespace-nowrap shrink-0">
+                                            S/. {{ number_format($item->price * $item->quantity, 2) }}
+                                        </span>
                                     </div>
                                 @endforeach
                             </div>
 
-                            <div class="text-[11px] text-slate-400 pt-1 border-t border-slate-200/70 flex items-center justify-between">
-                                <span>Hora: {{ $order->created_at->format('H:i') }}</span>
-                                <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">
-                                    {{ $order->status === 'ready' ? '✓ Lista para servir' : 'En curso' }}
-                                </span>
-                            </div>
-                        </div>
+                            @if($order->notes)
+                                <div class="px-3.5 py-2 bg-amber-50/70 border-t border-amber-200/80 text-xs text-amber-950">
+                                    <strong class="font-extrabold">Nota comanda:</strong> {{ $order->notes }}
+                                </div>
+                            @endif
+                        </article>
                     @endforeach
                 </div>
-            </div>
+            </section>
 
             <!-- Pay & Free Table Action Box -->
-            <div class="bg-gradient-to-br from-slate-900 to-slate-800 text-white p-5 rounded-2xl shadow-xl space-y-4">
+            <div id="cobrar-cuenta-box" class="bg-gradient-to-br from-slate-900 to-slate-800 text-white p-5 sm:p-6 rounded-2xl shadow-xl space-y-4 scroll-mt-24">
                 <div>
                     <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Monto Final a Cobrar (Soles)</span>
-                    <div class="text-3xl font-black font-mono text-amber-400 mt-1">
+                    <div class="text-3xl sm:text-4xl font-black font-mono tabular-nums text-amber-400 mt-1">
                         S/. {{ number_format($grandTotal, 2) }}
                     </div>
-                    <p class="text-[11px] text-slate-300 mt-1">
+                    <p class="text-xs text-slate-300 mt-1.5 leading-relaxed">
                         Al confirmar el cobro, todas las comandas de esta mesa pasarán a estado <strong>"Cobradas"</strong> y la <strong>{{ $table->table_number }} quedará libre</strong>.
                     </p>
                 </div>
@@ -229,7 +357,7 @@
                 </form>
 
                 <div class="text-center">
-                    <a href="{{ route('waiter.dashboard') }}" class="text-xs text-slate-400 hover:text-white transition">
+                    <a href="{{ route('waiter.dashboard') }}" class="text-xs text-slate-400 hover:text-white transition font-semibold">
                         Volver sin cobrar
                     </a>
                 </div>

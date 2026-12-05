@@ -55,11 +55,31 @@ class DiningTable extends Model
             ->latestOfMany();
     }
 
+    public function seatedReservations(): HasMany
+    {
+        return $this->hasMany(TableReservation::class, 'dining_table_id')
+            ->where('status', TableReservation::STATUS_SEATED)
+            ->orderByDesc('resolved_at')
+            ->orderByDesc('id');
+    }
+
+    public function latestPaidOrder(): HasOne
+    {
+        return $this->hasOne(Order::class, 'dining_table_id')
+            ->where('status', Order::STATUS_PAID)
+            ->whereNotNull('paid_at')
+            ->latestOfMany('paid_at');
+    }
+
     /**
      * Total sum of all active orders belonging to this table.
      */
     public function getActiveOrdersTotalAttribute(): float
     {
+        if ($this->relationLoaded('activeOrders')) {
+            return (float) $this->activeOrders->sum('total');
+        }
+
         return (float) $this->activeOrders()->sum('total');
     }
 
@@ -68,6 +88,10 @@ class DiningTable extends Model
      */
     public function getActiveOrdersCountAttribute(): int
     {
+        if ($this->relationLoaded('activeOrders')) {
+            return $this->activeOrders->count();
+        }
+
         return (int) $this->activeOrders()->count();
     }
 
@@ -93,7 +117,10 @@ class DiningTable extends Model
      */
     public function getCurrentWaiterAttribute(): ?User
     {
-        $firstOrder = $this->activeOrders->first() ?? $this->activeOrders()->with('user')->first();
+        $firstOrder = $this->relationLoaded('activeOrders')
+            ? $this->activeOrders->first()
+            : $this->activeOrders()->with('user')->first();
+
         return $firstOrder ? $firstOrder->user : null;
     }
 
@@ -104,31 +131,44 @@ class DiningTable extends Model
      */
     public function getCurrentSeatedReservationAttribute(): ?TableReservation
     {
-        $seatedRes = $this->reservations()
-            ->where('status', TableReservation::STATUS_SEATED)
-            ->latest('resolved_at')
-            ->latest('id')
-            ->first();
+        $seatedRes = $this->relationLoaded('seatedReservations')
+            ? $this->seatedReservations->first()
+            : $this->reservations()
+                ->where('status', TableReservation::STATUS_SEATED)
+                ->latest('resolved_at')
+                ->latest('id')
+                ->first();
 
         if (! $seatedRes) {
             return null;
         }
 
         // If the table currently has active orders (cooking or ready, not yet paid), the seated reservation is still active
-        if ($this->activeOrders()->exists()) {
+        $hasActiveOrders = $this->relationLoaded('activeOrders')
+            ? $this->activeOrders->isNotEmpty()
+            : $this->activeOrders()->exists();
+
+        if ($hasActiveOrders) {
             return $seatedRes;
         }
 
         // If no active orders exist, check if an order on this table was already paid AFTER the reservation was marked seated
         if ($seatedRes->resolved_at) {
-            $wasPaidAfterSeated = $this->orders()
-                ->where('status', Order::STATUS_PAID)
-                ->whereNotNull('paid_at')
-                ->where('paid_at', '>', $seatedRes->resolved_at)
-                ->exists();
+            if ($this->relationLoaded('latestPaidOrder')) {
+                $latestPaid = $this->latestPaidOrder;
+                if ($latestPaid && $latestPaid->paid_at && $latestPaid->paid_at->gt($seatedRes->resolved_at)) {
+                    return null;
+                }
+            } else {
+                $wasPaidAfterSeated = $this->orders()
+                    ->where('status', Order::STATUS_PAID)
+                    ->whereNotNull('paid_at')
+                    ->where('paid_at', '>', $seatedRes->resolved_at)
+                    ->exists();
 
-            if ($wasPaidAfterSeated) {
-                return null;
+                if ($wasPaidAfterSeated) {
+                    return null;
+                }
             }
         }
 
@@ -161,7 +201,10 @@ class DiningTable extends Model
             return true;
         }
 
-        $ownerOrder = $this->activeOrders()->first();
+        $ownerOrder = $this->relationLoaded('activeOrders')
+            ? $this->activeOrders->first()
+            : $this->activeOrders()->first();
+
         if (! $ownerOrder) {
             // If table has no active orders, check if it is currently blocked by the 20-min reservation window
             if ($this->isBlockedByReservation()) {
@@ -202,21 +245,50 @@ class DiningTable extends Model
      */
     public static function syncAllReservationWindows(): void
     {
-        $tables = static::with(['activeReservation', 'activeOrders'])->get();
+        $now = Carbon::now();
+        $today = $now->toDateString();
+
+        $occupiedTableIds = Order::whereIn('status', [Order::STATUS_COOKING, Order::STATUS_READY])
+            ->whereNotNull('dining_table_id')
+            ->distinct()
+            ->pluck('dining_table_id')
+            ->all();
+
+        $blockingReservedTableIds = TableReservation::where('status', TableReservation::STATUS_RESERVED)
+            ->whereDate('reservation_date', $today)
+            ->get(['id', 'dining_table_id', 'reservation_date', 'reservation_time', 'status'])
+            ->filter(fn (TableReservation $res) => $res->isWithinBlockingWindow($now))
+            ->pluck('dining_table_id')
+            ->unique()
+            ->all();
+
+        $tables = static::all(['id', 'status']);
+        $toOccupied = [];
+        $toReserved = [];
+        $toAvailable = [];
+
         foreach ($tables as $t) {
-            if ($t->activeOrders->isNotEmpty()) {
+            if (in_array($t->id, $occupiedTableIds, true)) {
                 if ($t->status !== 'occupied') {
-                    $t->update(['status' => 'occupied']);
+                    $toOccupied[] = $t->id;
                 }
-            } elseif ($t->activeReservation && $t->activeReservation->isWithinBlockingWindow()) {
+            } elseif (in_array($t->id, $blockingReservedTableIds, true)) {
                 if ($t->status !== 'reserved') {
-                    $t->update(['status' => 'reserved']);
+                    $toReserved[] = $t->id;
                 }
-            } else {
-                if ($t->status === 'reserved') {
-                    $t->update(['status' => 'available']);
-                }
+            } elseif ($t->status === 'reserved') {
+                $toAvailable[] = $t->id;
             }
+        }
+
+        if (! empty($toOccupied)) {
+            static::whereIn('id', $toOccupied)->update(['status' => 'occupied']);
+        }
+        if (! empty($toReserved)) {
+            static::whereIn('id', $toReserved)->update(['status' => 'reserved']);
+        }
+        if (! empty($toAvailable)) {
+            static::whereIn('id', $toAvailable)->update(['status' => 'available']);
         }
     }
 }

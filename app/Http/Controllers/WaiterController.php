@@ -22,60 +22,135 @@ class WaiterController extends Controller
         // Sync reservation 20-minute windows dynamically
         DiningTable::syncAllReservationWindows();
 
+        $userId = Auth::id();
+
         $tables = DiningTable::with([
             'activeOrders.user',
-            'activeOrders.items',
             'activeReservation',
+            'seatedReservations',
+            'latestPaidOrder',
         ])->get();
 
-        // 3 States counters for this waiter
-        $myCookingOrdersCount = Order::where('user_id', Auth::id())
-            ->where('status', Order::STATUS_COOKING)
-            ->count();
+        $tablesById = $tables->keyBy('id');
 
-        $myReadyOrdersCount = Order::where('user_id', Auth::id())
-            ->where('status', Order::STATUS_READY)
-            ->count();
+        // Single aggregated query for the 3 official states counters
+        $todayStart = Carbon::today();
+        $countsRow = Order::where('user_id', $userId)
+            ->selectRaw("
+                SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as cooking_count,
+                SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as ready_count,
+                SUM(CASE WHEN status = ? AND paid_at >= ? THEN 1 ELSE 0 END) as paid_count
+            ", [Order::STATUS_COOKING, Order::STATUS_READY, Order::STATUS_PAID, $todayStart])
+            ->first();
 
-        $myPaidOrdersCount = Order::where('user_id', Auth::id())
-            ->where('status', Order::STATUS_PAID)
-            ->whereDate('paid_at', Carbon::today())
-            ->count();
+        $myCookingOrdersCount = (int) ($countsRow->cooking_count ?? 0);
+        $myReadyOrdersCount = (int) ($countsRow->ready_count ?? 0);
+        $myPaidOrdersCount = (int) ($countsRow->paid_count ?? 0);
+        $myActiveOrdersCount = $myCookingOrdersCount + $myReadyOrdersCount;
 
         // Pending and recently resolved cancellation requests for this waiter
-        $myPendingCancellations = CancellationLog::where('user_id', Auth::id())
+        $myPendingCancellations = CancellationLog::where('user_id', $userId)
             ->where('status', CancellationLog::STATUS_PENDING)
             ->latest()
             ->get();
 
-        $myResolvedCancellations = CancellationLog::where('user_id', Auth::id())
+        $myResolvedCancellations = CancellationLog::where('user_id', $userId)
             ->whereIn('status', [CancellationLog::STATUS_APPROVED, CancellationLog::STATUS_REJECTED])
             ->where('waiter_ack', false)
             ->latest('resolved_at')
             ->get();
 
-        // Reservations list also available for waiters in real time
-        $reservationsList = TableReservation::with('table')
-            ->orderByRaw("CASE WHEN status = 'reserved' THEN 0 WHEN status = 'seated' THEN 1 ELSE 2 END")
+        // Reservations list also available for waiters in real time (reusing already eager-loaded tables)
+        $reservationsList = TableReservation::orderByRaw("CASE WHEN status = 'reserved' THEN 0 WHEN status = 'seated' THEN 1 ELSE 2 END")
             ->orderBy('reservation_date', 'asc')
             ->orderBy('reservation_time', 'asc')
             ->take(25)
             ->get();
 
+        foreach ($reservationsList as $res) {
+            if ($tablesById->has($res->dining_table_id)) {
+                $res->setRelation('table', $tablesById->get($res->dining_table_id));
+            }
+        }
+
+        $liveSignature = $this->computeLiveSignature($userId);
+
         return view('waiter.dashboard', compact(
             'tables',
+            'myActiveOrdersCount',
             'myCookingOrdersCount',
             'myReadyOrdersCount',
             'myPaidOrdersCount',
             'myPendingCancellations',
             'myResolvedCancellations',
-            'reservationsList'
+            'reservationsList',
+            'liveSignature'
         ));
     }
 
     /**
+     * Ultra-lightweight live state signature for waiter real-time sync.
+     * Uses minimal indexed queries with no heavy model serialization.
+     */
+    private function computeLiveSignature(int $userId): string
+    {
+        $now = Carbon::now();
+
+        $tablesSig = DB::table('dining_tables')
+            ->orderBy('id')
+            ->get(['id', 'status'])
+            ->map(fn ($t) => "{$t->id}:{$t->status}")
+            ->implode('|');
+
+        $ordersRows = DB::table('orders')
+            ->where(function ($q) use ($userId) {
+                $q->whereIn('status', [Order::STATUS_COOKING, Order::STATUS_READY])
+                    ->orWhere('user_id', $userId);
+            })
+            ->orderByDesc('updated_at')
+            ->limit(40)
+            ->get(['id', 'dining_table_id', 'status', 'total', 'updated_at']);
+
+        $ordersSig = $ordersRows
+            ->map(fn ($o) => "{$o->id}:{$o->dining_table_id}:{$o->status}:{$o->total}:{$o->updated_at}")
+            ->implode('|');
+
+        $activeOrderIds = $ordersRows->pluck('id')->all();
+        $itemsSig = empty($activeOrderIds)
+            ? ''
+            : DB::table('order_items')
+                ->whereIn('order_id', $activeOrderIds)
+                ->orderBy('id')
+                ->get(['id', 'order_id', 'status', 'quantity'])
+                ->map(fn ($i) => "{$i->id}:{$i->order_id}:{$i->status}:{$i->quantity}")
+                ->implode('|');
+
+        $cancellationsSig = DB::table('cancellation_logs')
+            ->where('user_id', $userId)
+            ->where(function ($q) {
+                $q->where('status', CancellationLog::STATUS_PENDING)
+                    ->orWhere(function ($q2) {
+                        $q2->whereIn('status', [CancellationLog::STATUS_APPROVED, CancellationLog::STATUS_REJECTED])
+                            ->where('waiter_ack', false);
+                    });
+            })
+            ->orderBy('id')
+            ->get(['id', 'status', 'waiter_ack', 'updated_at'])
+            ->map(fn ($c) => "{$c->id}:{$c->status}:{$c->waiter_ack}:{$c->updated_at}")
+            ->implode('|');
+
+        $reservationsSig = TableReservation::latest('updated_at')
+            ->take(20)
+            ->get(['id', 'dining_table_id', 'status', 'reservation_date', 'reservation_time', 'updated_at'])
+            ->map(fn (TableReservation $r) => "{$r->id}:{$r->status}:" . ($r->isWithinBlockingWindow($now) ? '1' : '0') . ":{$r->updated_at?->timestamp}")
+            ->implode('|');
+
+        return md5("{$tablesSig}#{$ordersSig}#{$itemsSig}#{$cancellationsSig}#{$reservationsSig}");
+    }
+
+    /**
      * Real-time API for Waiter panels (Mesas, Mis Comandas, Cuenta Unificada).
-     * Allows all waiter screens to stay synchronized in real time, including Admin approval/rejection decisions.
+     * Supports ?compact=1 for ultra-fast mobile/tablet polling (~80 bytes) while keeping full payload backwards-compatible.
      */
     public function apiLiveStatus(Request $request)
     {
@@ -83,7 +158,30 @@ class WaiterController extends Controller
 
         $user = Auth::user();
 
-        $tables = DiningTable::with(['activeOrders.user', 'activeOrders.items', 'activeReservation'])->get()->map(function (DiningTable $t) use ($user) {
+        // Fast-path compact polling for mobile/tablet waiter views
+        if ($request->boolean('compact')) {
+            $payload = [
+                'success' => true,
+                'signature' => $this->computeLiveSignature($user->id),
+            ];
+
+            if ($request->filled('table_id')) {
+                $tableId = (int) $request->input('table_id');
+                $payload['table_total'] = (float) Order::where('dining_table_id', $tableId)
+                    ->whereIn('status', [Order::STATUS_COOKING, Order::STATUS_READY])
+                    ->sum('total');
+            }
+
+            return response()->json($payload);
+        }
+
+        $tables = DiningTable::with([
+            'activeOrders.user',
+            'activeOrders.items',
+            'activeReservation',
+            'seatedReservations',
+            'latestPaidOrder',
+        ])->get()->map(function (DiningTable $t) use ($user) {
             $owner = $t->current_waiter;
             $res = $t->activeReservation;
             $seatedRes = $t->current_seated_reservation;
@@ -120,18 +218,19 @@ class WaiterController extends Controller
             ];
         });
 
-        $myCookingOrdersCount = Order::where('user_id', $user->id)
-            ->where('status', Order::STATUS_COOKING)
-            ->count();
+        $todayStart = Carbon::today();
+        $countsRow = Order::where('user_id', $user->id)
+            ->selectRaw("
+                SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as cooking_count,
+                SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as ready_count,
+                SUM(CASE WHEN status = ? AND paid_at >= ? THEN 1 ELSE 0 END) as paid_count
+            ", [Order::STATUS_COOKING, Order::STATUS_READY, Order::STATUS_PAID, $todayStart])
+            ->first();
 
-        $myReadyOrdersCount = Order::where('user_id', $user->id)
-            ->where('status', Order::STATUS_READY)
-            ->count();
-
-        $myPaidOrdersCount = Order::where('user_id', $user->id)
-            ->where('status', Order::STATUS_PAID)
-            ->whereDate('paid_at', Carbon::today())
-            ->count();
+        $myCookingOrdersCount = (int) ($countsRow->cooking_count ?? 0);
+        $myReadyOrdersCount = (int) ($countsRow->ready_count ?? 0);
+        $myPaidOrdersCount = (int) ($countsRow->paid_count ?? 0);
+        $myActiveOrdersCount = $myCookingOrdersCount + $myReadyOrdersCount;
 
         $myOrdersSnapshot = Order::with('items')
             ->where('user_id', $user->id)
@@ -197,13 +296,7 @@ class WaiterController extends Controller
                 'updated_at' => $r->updated_at?->timestamp,
             ]);
 
-        $signature = md5(json_encode([
-            'tables' => $tables,
-            'orders' => $myOrdersSnapshot,
-            'pending_cancellations' => $myPendingCancellations,
-            'resolved_cancellations' => $myResolvedCancellations,
-            'reservations' => $reservationsSnapshot,
-        ]));
+        $signature = $this->computeLiveSignature($user->id);
 
         return response()->json([
             'success' => true,
@@ -241,12 +334,17 @@ class WaiterController extends Controller
                 ->with('error', "Acceso restringido: La {$table->table_number} está siendo atendida por {$ownerName}. Cada mozo solo puede gestionar sus propios pedidos.");
         }
 
-        $categories = Category::with(['dishes' => function ($q) {
-            $q->where('is_available', true);
-        }])->orderBy('sort_order')->get();
+        $categories = Category::select(['id', 'name', 'icon', 'destination', 'sort_order'])
+            ->with(['dishes' => function ($q) {
+                $q->where('is_available', true)
+                    ->select(['id', 'category_id', 'name', 'description', 'price', 'estimated_minutes', 'is_available'])
+                    ->orderBy('name');
+            }])
+            ->orderBy('sort_order')
+            ->get();
 
-        $existingOrders = $table->activeOrders()->with('items')->get();
-        $accumulatedTotal = $table->active_orders_total;
+        $existingOrders = $table->activeOrders()->get(['id', 'dining_table_id', 'total', 'status']);
+        $accumulatedTotal = (float) $existingOrders->sum('total');
 
         return view('waiter.create-order', compact('table', 'categories', 'existingOrders', 'accumulatedTotal'));
     }
@@ -354,10 +452,11 @@ class WaiterController extends Controller
     {
         DiningTable::syncAllReservationWindows();
 
+        $userId = Auth::id();
         $status = $request->get('status', 'active');
 
-        $query = Order::with(['items.dish', 'items.pendingCancellation', 'pendingCancellation', 'table'])
-            ->where('user_id', Auth::id());
+        $query = Order::with(['items.pendingCancellation', 'pendingCancellation', 'table.activeOrders'])
+            ->where('user_id', $userId);
 
         if ($status === 'active') {
             $query->whereIn('status', [Order::STATUS_COOKING, Order::STATUS_READY]);
@@ -371,28 +470,47 @@ class WaiterController extends Controller
 
         $orders = $query->latest()->paginate(15)->withQueryString();
 
-        $myActiveTables = DiningTable::whereHas('activeOrders', function ($q) {
-            $q->where('user_id', Auth::id());
-        })->with(['activeOrders.items'])->get();
+        $myActiveTables = DiningTable::whereHas('activeOrders', function ($q) use ($userId) {
+            $q->where('user_id', $userId);
+        })->with(['activeOrders'])->get();
 
         // Pending and resolved cancellation requests for real-time feedback to the waiter
-        $myPendingCancellations = CancellationLog::where('user_id', Auth::id())
+        $myPendingCancellations = CancellationLog::where('user_id', $userId)
             ->where('status', CancellationLog::STATUS_PENDING)
             ->latest()
             ->get();
 
-        $myResolvedCancellations = CancellationLog::where('user_id', Auth::id())
+        $myResolvedCancellations = CancellationLog::where('user_id', $userId)
             ->whereIn('status', [CancellationLog::STATUS_APPROVED, CancellationLog::STATUS_REJECTED])
             ->where('waiter_ack', false)
             ->latest('resolved_at')
             ->get();
 
+        $countsRow = Order::where('user_id', $userId)
+            ->selectRaw("
+                SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as cooking_count,
+                SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as ready_count,
+                SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as paid_count
+            ", [Order::STATUS_COOKING, Order::STATUS_READY, Order::STATUS_PAID])
+            ->first();
+
+        $stateCounts = [
+            'cooking' => (int) ($countsRow->cooking_count ?? 0),
+            'ready' => (int) ($countsRow->ready_count ?? 0),
+            'paid' => (int) ($countsRow->paid_count ?? 0),
+        ];
+        $stateCounts['active'] = $stateCounts['cooking'] + $stateCounts['ready'];
+
+        $liveSignature = $this->computeLiveSignature($userId);
+
         return view('waiter.my-orders', compact(
             'orders',
             'status',
+            'stateCounts',
             'myActiveTables',
             'myPendingCancellations',
-            'myResolvedCancellations'
+            'myResolvedCancellations',
+            'liveSignature'
         ));
     }
 
@@ -401,12 +519,14 @@ class WaiterController extends Controller
      */
     public function showTableBill(DiningTable $table)
     {
+        $table->loadMissing(['activeOrders', 'activeReservation']);
+
         if (! $table->canBeManagedBy(Auth::user())) {
             return redirect()->route('waiter.dashboard')
                 ->with('error', "No tienes permiso para ver o cobrar la cuenta de la {$table->table_number} porque pertenece a otro mozo.");
         }
 
-        $activeOrdersQuery = $table->activeOrders()->with(['items.dish', 'items.pendingCancellation', 'pendingCancellation', 'user']);
+        $activeOrdersQuery = $table->activeOrders()->with(['items']);
         if (! Auth::user()->isAdmin()) {
             $activeOrdersQuery->where('user_id', Auth::id());
         }
@@ -442,16 +562,19 @@ class WaiterController extends Controller
             }
         }
 
-        $myPendingCancellations = CancellationLog::where('user_id', Auth::id())
+        $userId = Auth::id();
+        $myPendingCancellations = CancellationLog::where('user_id', $userId)
             ->where('status', CancellationLog::STATUS_PENDING)
             ->latest()
             ->get();
 
-        $myResolvedCancellations = CancellationLog::where('user_id', Auth::id())
+        $myResolvedCancellations = CancellationLog::where('user_id', $userId)
             ->whereIn('status', [CancellationLog::STATUS_APPROVED, CancellationLog::STATUS_REJECTED])
             ->where('waiter_ack', false)
             ->latest('resolved_at')
             ->get();
+
+        $liveSignature = $this->computeLiveSignature($userId);
 
         return view('waiter.table-bill', compact(
             'table',
@@ -459,7 +582,8 @@ class WaiterController extends Controller
             'consolidatedDishes',
             'grandTotal',
             'myPendingCancellations',
-            'myResolvedCancellations'
+            'myResolvedCancellations',
+            'liveSignature'
         ));
     }
 

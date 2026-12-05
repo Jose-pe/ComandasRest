@@ -6,13 +6,38 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $title ?? 'ComandasRest' }} - Sistema de Comandas y Gestión de Restaurante</title>
 
-    <!-- Google Fonts -->
+    <!-- Non-blocking Google Fonts (renders immediately with system-ui, swaps when ready) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet"></noscript>
 
     <!-- Vite Assets -->
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+
+    @auth
+        @if(auth()->user()->isWaiter())
+            <script type="speculationrules">
+            {
+                "prefetch": [{
+                    "tag": "waiter-nav-prefetch",
+                    "where": {
+                        "and": [
+                            { "or": [
+                                { "href_matches": "/mozo" },
+                                { "href_matches": "/mozo/*" }
+                            ]},
+                            { "not": { "href_matches": "/logout" } },
+                            { "not": { "href_matches": "/logout/*" } },
+                            { "not": { "href_matches": "/mozo/api/*" } }
+                        ]
+                    },
+                    "eagerness": "conservative"
+                }]
+            }
+            </script>
+        @endif
+    @endauth
 
     <style>
         :root {
@@ -79,24 +104,30 @@
           peruTime: '{{ now()->format('H:i:s') }}',
           peruDate: '{{ now()->format('d/m/Y') }}',
           initPeruClock() {
+              const timeFmt = new Intl.DateTimeFormat('es-PE', {
+                  timeZone: 'America/Lima',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit',
+                  hour12: false
+              });
+              const dateFmt = new Intl.DateTimeFormat('es-PE', {
+                  timeZone: 'America/Lima',
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric'
+              });
               const update = () => {
+                  if (document.hidden) return;
                   const now = new Date();
-                  this.peruTime = new Intl.DateTimeFormat('es-PE', {
-                      timeZone: 'America/Lima',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      second: '2-digit',
-                      hour12: false
-                  }).format(now);
-                  this.peruDate = new Intl.DateTimeFormat('es-PE', {
-                      timeZone: 'America/Lima',
-                      day: '2-digit',
-                      month: '2-digit',
-                      year: 'numeric'
-                  }).format(now);
+                  this.peruTime = timeFmt.format(now);
+                  this.peruDate = dateFmt.format(now);
               };
               update();
               setInterval(update, 1000);
+              document.addEventListener('visibilitychange', () => {
+                  if (!document.hidden) update();
+              });
           }
       }"
       x-init="initPeruClock()">
@@ -235,6 +266,7 @@
                                 :aria-expanded="mobileMenuOpen.toString()"
                                 aria-controls="mobile-nav-drawer"
                                 aria-label="Abrir menú de navegación"
+                                data-no-spinner="1"
                                 type="button"
                                 class="touch-target xl:hidden p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 inline-flex items-center justify-center cursor-pointer">
                             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
@@ -404,7 +436,7 @@
         <div class="flex items-center justify-end mb-3">
             <div class="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-white border border-slate-200 shadow-xs text-xs">
                 <span class="flex items-center gap-1.5 font-extrabold text-slate-700">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
                     <span>🇵🇪 Hora Local Perú:</span>
                 </span>
                 <span class="font-mono font-black text-slate-900 text-sm tabular-nums bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200" x-text="peruTime">{{ now()->format('H:i:s') }}</span>
@@ -414,30 +446,40 @@
         @yield('content')
     </main>
 
-    <!-- Mobile Ergonomic Bottom Navigation Bar for Waiters on Smartphones -->
+    <!-- Mobile & Tablet Ergonomic Bottom Navigation Bar for Waiters -->
     @auth
         @if(auth()->user()->isWaiter())
-            <nav aria-label="Navegación móvil de mozo" class="xl:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-900/95 backdrop-blur-md text-white border-t border-slate-800 shadow-2xl mobile-bottom-nav">
-                <div class="grid grid-cols-4 gap-1 max-w-md mx-auto pt-1.5">
+            <nav aria-label="Navegación móvil de mozo" class="xl:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-900 text-white border-t border-slate-800 shadow-xl mobile-bottom-nav">
+                <div class="grid grid-cols-5 gap-1 max-w-lg mx-auto pt-1.5">
                     <a href="{{ route('waiter.dashboard') }}"
-                       class="touch-target flex flex-col items-center justify-center py-1.5 px-2 rounded-xl text-[11px] font-bold transition {{ request()->routeIs('waiter.dashboard') ? 'bg-amber-500 text-slate-950 font-black shadow-sm' : 'text-slate-300 hover:text-white' }}">
+                       @if(request()->routeIs('waiter.dashboard')) aria-current="page" @endif
+                       class="touch-target flex flex-col items-center justify-center py-1.5 px-1 rounded-xl text-[10px] sm:text-[11px] font-bold leading-tight text-center transition {{ request()->routeIs('waiter.dashboard') ? 'bg-amber-500 text-slate-950 font-black shadow-sm' : 'text-slate-300 hover:text-white' }}">
                         <span class="text-base leading-none mb-0.5" aria-hidden="true">🪑</span>
                         <span>Mesas</span>
                     </a>
-                    <a href="{{ route('waiter.my-orders') }}"
-                       class="touch-target flex flex-col items-center justify-center py-1.5 px-2 rounded-xl text-[11px] font-bold transition {{ request()->routeIs('waiter.my-orders') && request('status', 'active') === 'active' ? 'bg-amber-500 text-slate-950 font-black shadow-sm' : 'text-slate-300 hover:text-white' }}">
-                        <span class="text-base leading-none mb-0.5" aria-hidden="true">📋</span>
-                        <span>Comandas</span>
+                    <a href="{{ route('waiter.my-orders', ['status' => 'active']) }}"
+                       @if(request()->routeIs('waiter.my-orders') && request('status', 'active') === 'active') aria-current="page" @endif
+                       class="touch-target flex flex-col items-center justify-center py-1.5 px-1 rounded-xl text-[10px] sm:text-[11px] font-bold leading-tight text-center transition {{ request()->routeIs('waiter.my-orders') && request('status', 'active') === 'active' ? 'bg-amber-500 text-slate-950 font-black shadow-sm' : 'text-slate-300 hover:text-white' }}">
+                        <span class="text-base leading-none mb-0.5" aria-hidden="true">🔥</span>
+                        <span>Activas</span>
                     </a>
                     <a href="{{ route('waiter.my-orders', ['status' => 'cooking']) }}"
-                       class="touch-target flex flex-col items-center justify-center py-1.5 px-2 rounded-xl text-[11px] font-bold transition {{ request()->routeIs('waiter.my-orders') && request('status') === 'cooking' ? 'bg-blue-500 text-white font-black shadow-sm' : 'text-slate-300 hover:text-white' }}">
+                       @if(request()->routeIs('waiter.my-orders') && request('status') === 'cooking') aria-current="page" @endif
+                       class="touch-target flex flex-col items-center justify-center py-1.5 px-1 rounded-xl text-[10px] sm:text-[11px] font-bold leading-tight text-center transition {{ request()->routeIs('waiter.my-orders') && request('status') === 'cooking' ? 'bg-blue-500 text-white font-black shadow-sm' : 'text-slate-300 hover:text-white' }}">
                         <span class="text-base leading-none mb-0.5" aria-hidden="true">🍳</span>
-                        <span>En Cocina</span>
+                        <span>Cocina/Bar</span>
                     </a>
                     <a href="{{ route('waiter.my-orders', ['status' => 'ready']) }}"
-                       class="touch-target flex flex-col items-center justify-center py-1.5 px-2 rounded-xl text-[11px] font-bold transition {{ request()->routeIs('waiter.my-orders') && request('status') === 'ready' ? 'bg-emerald-500 text-white font-black shadow-sm' : 'text-slate-300 hover:text-white' }}">
+                       @if(request()->routeIs('waiter.my-orders') && request('status') === 'ready') aria-current="page" @endif
+                       class="touch-target flex flex-col items-center justify-center py-1.5 px-1 rounded-xl text-[10px] sm:text-[11px] font-bold leading-tight text-center transition {{ request()->routeIs('waiter.my-orders') && request('status') === 'ready' ? 'bg-emerald-500 text-white font-black shadow-sm' : 'text-slate-300 hover:text-white' }}">
                         <span class="text-base leading-none mb-0.5" aria-hidden="true">🔔</span>
-                        <span>Listas</span>
+                        <span>Para Servir</span>
+                    </a>
+                    <a href="{{ route('waiter.my-orders', ['status' => 'paid']) }}"
+                       @if(request()->routeIs('waiter.my-orders') && request('status') === 'paid') aria-current="page" @endif
+                       class="touch-target flex flex-col items-center justify-center py-1.5 px-1 rounded-xl text-[10px] sm:text-[11px] font-bold leading-tight text-center transition {{ request()->routeIs('waiter.my-orders') && request('status') === 'paid' ? 'bg-purple-500 text-white font-black shadow-sm' : 'text-slate-300 hover:text-white' }}">
+                        <span class="text-base leading-none mb-0.5" aria-hidden="true">✅</span>
+                        <span>Cobradas</span>
                     </a>
                 </div>
             </nav>

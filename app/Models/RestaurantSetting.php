@@ -20,12 +20,24 @@ class RestaurantSetting extends Model
         'timer_red_minutes' => 'integer',
     ];
 
+    protected static ?self $cachedSettings = null;
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => static::$cachedSettings = null);
+        static::deleted(fn () => static::$cachedSettings = null);
+    }
+
     /**
-     * Singleton retrieval for restaurant settings.
+     * Singleton retrieval for restaurant settings (memoized per request).
      */
     public static function getSettings(): self
     {
-        return static::firstOrCreate([], [
+        if (static::$cachedSettings !== null) {
+            return static::$cachedSettings;
+        }
+
+        return static::$cachedSettings = static::firstOrCreate([], [
             'restaurant_name' => 'ComandasRest',
             'timer_yellow_minutes' => 10,
             'timer_red_minutes' => 15,

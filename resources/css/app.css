@@ -125,7 +125,112 @@
     }
 }
 
-/* Smooth focus visibility & reduced motion support */
+/* Smooth focus visibility, instant touch response & reduced motion support */
+a,
+button {
+    touch-action: manipulation;
+}
+
+.contained-card {
+    contain: layout style;
+}
+
+/* Defer off-screen rendering below the initial fold (paired with contain-intrinsic-size) */
+.deferred-section {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 28rem;
+}
+
+.deferred-dish-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 11rem;
+}
+
+.deferred-order-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 19rem;
+}
+
+/* ============================================================================
+   RESPONSIVE CATEGORY TABS SCROLLER (Waiter Mobile & Tablet UX)
+   ============================================================================ */
+@property --cat-fade-start {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+@property --cat-fade-end {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+@keyframes catRevealFadeStart {
+    to {
+        --cat-fade-start: var(--cat-fade-size);
+    }
+}
+
+@keyframes catHideFadeEnd {
+    from {
+        --cat-fade-end: var(--cat-fade-size);
+    }
+}
+
+.category-tabs-scroller {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 0.5rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: inline proximity;
+    scroll-padding-inline: 2.25rem;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    --cat-fade-size: 2.25rem;
+    --cat-fade-dir: right;
+    --cat-fade-start-pos: 0;
+    --cat-fade-end-pos: 100%;
+    mask:
+        linear-gradient(#000, #000) no-clip subtract,
+        linear-gradient(to var(--cat-fade-dir), #000, transparent) var(--cat-fade-start-pos) 0 / var(--cat-fade-start) 100% no-repeat no-clip,
+        linear-gradient(to var(--cat-fade-dir), transparent, #000) var(--cat-fade-end-pos) 0 / var(--cat-fade-end) 100% no-repeat no-clip;
+    animation: catRevealFadeStart linear both, catHideFadeEnd linear both;
+    animation-timeline: scroll(self inline);
+    animation-range: 0 var(--cat-fade-size), calc(100% - var(--cat-fade-size)) 100%;
+    transition: --cat-fade-start 0.2s ease, --cat-fade-end 0.2s ease;
+}
+
+.category-tabs-scroller::-webkit-scrollbar {
+    display: none;
+}
+
+.category-tabs-scroller.more-start {
+    --cat-fade-start: var(--cat-fade-size);
+}
+
+.category-tabs-scroller.more-end {
+    --cat-fade-end: var(--cat-fade-size);
+}
+
+.category-tab-pill {
+    position: relative;
+    flex: none;
+    scroll-snap-align: start;
+}
+
+/* Non-color-only active indicator (WCAG 1.4.1) using border on ::after */
+.category-tab-pill[aria-pressed='true']::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0.65rem;
+    inset-block-end: 0.2rem;
+    border-block-end: 3px solid currentColor;
+    border-radius: 9999px;
+}
+
 :focus-visible {
     outline: 2px solid #f59e0b;
     outline-offset: 2px;

@@ -7,12 +7,18 @@
     cancelTitle: '',
     cancelTargetDescription: '',
     cancelReason: '',
-    currentSignature: null,
+    currentSignature: @js($liveSignature ?? null),
+    isSyncing: false,
     lastSyncTime: '',
 
     init() {
-        this.checkLiveStatus(true);
-        setInterval(() => this.checkLiveStatus(false), 3000);
+        const poll = () => {
+            if (!document.hidden) this.checkLiveStatus();
+        };
+        setInterval(poll, 5000);
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) this.checkLiveStatus();
+        });
     },
 
     openCancelModal(url, title, description) {
@@ -23,22 +29,25 @@
         this.showCancelModal = true;
     },
 
-    async checkLiveStatus(isFirst) {
-        if (this.showCancelModal) return; // Don't reload while waiter is typing a justification
+    async checkLiveStatus() {
+        if (this.showCancelModal || this.isSyncing) return; // Don't reload while waiter is typing a justification
+        this.isSyncing = true;
         try {
-            const res = await fetch('{{ route('waiter.api.live') }}');
+            const res = await fetch('{{ route('waiter.api.live', ['compact' => 1]) }}', { cache: 'no-store' });
             const data = await res.json();
             if (data.success) {
-                this.lastSyncTime = new Date().toLocaleTimeString('es-ES');
-                if (isFirst) {
+                this.lastSyncTime = new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+                if (!this.currentSignature) {
                     this.currentSignature = data.signature;
-                } else if (this.currentSignature && data.signature !== this.currentSignature) {
+                } else if (data.signature !== this.currentSignature) {
                     this.currentSignature = data.signature;
                     window.location.reload();
                 }
             }
         } catch (e) {
             console.error('Error checking live waiter status:', e);
+        } finally {
+            this.isSyncing = false;
         }
     }
 }" class="space-y-6">
@@ -165,55 +174,132 @@
         </div>
     @endif
 
-    <!-- Status Filter Tabs (3 Official States) -->
-    <div class="flex items-center gap-2 bg-white p-2 rounded-2xl shadow-sm border border-slate-200 overflow-x-auto text-xs font-bold">
-        <a href="{{ route('waiter.my-orders', ['status' => 'active']) }}" class="px-4 py-2 rounded-xl transition whitespace-nowrap {{ $status === 'active' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100' }}">
-            🔥 Todas las Activas
+    <!-- Status Filter Cards: 4 Clear States (2x2 on Phones, 4 Columns on Tablets & Desktop - Zero Horizontal Clipping) -->
+    @php
+        $sc = $stateCounts ?? ['active' => 0, 'cooking' => 0, 'ready' => 0, 'paid' => 0];
+    @endphp
+    <nav aria-label="Estados de comandas" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+        <!-- 1. Activas -->
+        <a href="{{ route('waiter.my-orders', ['status' => 'active']) }}"
+           @if($status === 'active') aria-current="page" @endif
+           class="touch-target relative overflow-hidden rounded-2xl p-3 sm:p-4 border-2 transition flex flex-col justify-between gap-2 shadow-xs {{ $status === 'active' ? 'bg-slate-900 text-white border-slate-900 ring-2 ring-amber-400/50 shadow-md' : 'bg-white text-slate-800 border-slate-200 hover:border-slate-400 hover:bg-slate-50' }}">
+            @if($status === 'active')
+                <span class="absolute inset-x-0 bottom-0 h-1 bg-amber-400" aria-hidden="true"></span>
+            @endif
+            <div class="flex items-center justify-between gap-2">
+                <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-base sm:text-lg shrink-0 {{ $status === 'active' ? 'bg-amber-400/20' : 'bg-amber-50 border border-amber-200' }}" aria-hidden="true">🔥</span>
+                <span class="px-2.5 py-0.5 rounded-xl font-black font-mono tabular-nums text-base sm:text-xl {{ $status === 'active' ? 'bg-amber-400 text-slate-950' : 'bg-slate-100 text-slate-900' }}">
+                    {{ $sc['active'] }}
+                </span>
+            </div>
+            <div>
+                <div class="font-black text-xs sm:text-sm leading-tight">Activas</div>
+                <div class="text-[10px] sm:text-[11px] font-semibold mt-0.5 {{ $status === 'active' ? 'text-slate-300' : 'text-slate-500' }}">
+                    En curso + listas
+                </div>
+            </div>
         </a>
-        <a href="{{ route('waiter.my-orders', ['status' => 'cooking']) }}" class="px-4 py-2 rounded-xl transition whitespace-nowrap flex items-center gap-1.5 {{ $status === 'cooking' ? 'bg-blue-600 text-white shadow-sm' : 'text-blue-700 bg-blue-50 hover:bg-blue-100' }}">
-            <span>🍳</span> 1. En curso / En Cocina y Bar
+
+        <!-- 2. Cocina y Bar -->
+        <a href="{{ route('waiter.my-orders', ['status' => 'cooking']) }}"
+           @if($status === 'cooking') aria-current="page" @endif
+           class="touch-target relative overflow-hidden rounded-2xl p-3 sm:p-4 border-2 transition flex flex-col justify-between gap-2 shadow-xs {{ $status === 'cooking' ? 'bg-blue-600 text-white border-blue-700 ring-2 ring-blue-300 shadow-md' : 'bg-white text-slate-800 border-blue-200 hover:border-blue-400 hover:bg-blue-50/40' }}">
+            @if($status === 'cooking')
+                <span class="absolute inset-x-0 bottom-0 h-1 bg-white" aria-hidden="true"></span>
+            @endif
+            <div class="flex items-center justify-between gap-2">
+                <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-base sm:text-lg shrink-0 {{ $status === 'cooking' ? 'bg-white/20' : 'bg-blue-50 border border-blue-200' }}" aria-hidden="true">🍳</span>
+                <span class="px-2.5 py-0.5 rounded-xl font-black font-mono tabular-nums text-base sm:text-xl {{ $status === 'cooking' ? 'bg-white text-blue-700' : 'bg-blue-50 text-blue-700' }}">
+                    {{ $sc['cooking'] }}
+                </span>
+            </div>
+            <div>
+                <div class="font-black text-xs sm:text-sm leading-tight">Cocina y Bar</div>
+                <div class="text-[10px] sm:text-[11px] font-semibold mt-0.5 {{ $status === 'cooking' ? 'text-blue-100' : 'text-slate-500' }}">
+                    En preparación
+                </div>
+            </div>
         </a>
-        <a href="{{ route('waiter.my-orders', ['status' => 'ready']) }}" class="px-4 py-2 rounded-xl transition whitespace-nowrap flex items-center gap-1.5 {{ $status === 'ready' ? 'bg-emerald-600 text-white shadow-sm' : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100' }}">
-            <span>🔔</span> 2. Listas para servir
+
+        <!-- 3. Para Servir -->
+        <a href="{{ route('waiter.my-orders', ['status' => 'ready']) }}"
+           @if($status === 'ready') aria-current="page" @endif
+           class="touch-target relative overflow-hidden rounded-2xl p-3 sm:p-4 border-2 transition flex flex-col justify-between gap-2 shadow-xs {{ $status === 'ready' ? 'bg-emerald-600 text-white border-emerald-700 ring-2 ring-emerald-300 shadow-md' : ($sc['ready'] > 0 ? 'bg-emerald-50/60 text-slate-900 border-emerald-400 ring-2 ring-emerald-100 hover:bg-emerald-50' : 'bg-white text-slate-800 border-emerald-200 hover:border-emerald-400 hover:bg-emerald-50/40') }}">
+            @if($status === 'ready')
+                <span class="absolute inset-x-0 bottom-0 h-1 bg-white" aria-hidden="true"></span>
+            @endif
+            <div class="flex items-center justify-between gap-2">
+                <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-base sm:text-lg shrink-0 {{ $status === 'ready' ? 'bg-white/20' : 'bg-emerald-100 border border-emerald-200' }}" aria-hidden="true">🔔</span>
+                <span class="px-2.5 py-0.5 rounded-xl font-black font-mono tabular-nums text-base sm:text-xl {{ $status === 'ready' ? 'bg-white text-emerald-700' : ($sc['ready'] > 0 ? 'bg-emerald-600 text-white shadow-xs' : 'bg-emerald-50 text-emerald-700') }}">
+                    {{ $sc['ready'] }}
+                </span>
+            </div>
+            <div>
+                <div class="font-black text-xs sm:text-sm leading-tight">Para Servir</div>
+                <div class="text-[10px] sm:text-[11px] font-semibold mt-0.5 {{ $status === 'ready' ? 'text-emerald-100' : 'text-emerald-700' }}">
+                    {{ $sc['ready'] > 0 ? '¡Listas en pase!' : 'Listas en pase' }}
+                </div>
+            </div>
         </a>
-        <a href="{{ route('waiter.my-orders', ['status' => 'paid']) }}" class="px-4 py-2 rounded-xl transition whitespace-nowrap flex items-center gap-1.5 {{ $status === 'paid' ? 'bg-purple-600 text-white shadow-sm' : 'text-purple-700 bg-purple-50 hover:bg-purple-100' }}">
-            <span>✅</span> 3. Cobradas
+
+        <!-- 4. Cobradas -->
+        <a href="{{ route('waiter.my-orders', ['status' => 'paid']) }}"
+           @if($status === 'paid') aria-current="page" @endif
+           class="touch-target relative overflow-hidden rounded-2xl p-3 sm:p-4 border-2 transition flex flex-col justify-between gap-2 shadow-xs {{ $status === 'paid' ? 'bg-purple-600 text-white border-purple-700 ring-2 ring-purple-300 shadow-md' : 'bg-white text-slate-800 border-purple-200 hover:border-purple-400 hover:bg-purple-50/40' }}">
+            @if($status === 'paid')
+                <span class="absolute inset-x-0 bottom-0 h-1 bg-white" aria-hidden="true"></span>
+            @endif
+            <div class="flex items-center justify-between gap-2">
+                <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-base sm:text-lg shrink-0 {{ $status === 'paid' ? 'bg-white/20' : 'bg-purple-50 border border-purple-200' }}" aria-hidden="true">✅</span>
+                <span class="px-2.5 py-0.5 rounded-xl font-black font-mono tabular-nums text-base sm:text-xl {{ $status === 'paid' ? 'bg-white text-purple-700' : 'bg-purple-50 text-purple-700' }}">
+                    {{ $sc['paid'] }}
+                </span>
+            </div>
+            <div>
+                <div class="font-black text-xs sm:text-sm leading-tight">Cobradas</div>
+                <div class="text-[10px] sm:text-[11px] font-semibold mt-0.5 {{ $status === 'paid' ? 'text-purple-100' : 'text-slate-500' }}">
+                    Finalizadas
+                </div>
+            </div>
         </a>
-    </div>
+    </nav>
 
     <!-- Orders Cards Grid -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
         @forelse($orders as $order)
             @php
                 $isCooking = $order->status === 'cooking' || $order->status === 'pending';
                 $isReady = $order->status === 'ready';
                 $isPaid = $order->status === 'paid';
             @endphp
-            <div class="bg-white rounded-2xl p-5 border-2 {{ $isReady ? 'border-emerald-400 ring-4 ring-emerald-50 shadow-lg' : ($isCooking ? 'border-blue-200' : 'border-slate-200 opacity-90') }} shadow-sm flex flex-col justify-between transition">
+            <div class="contained-card {{ $loop->index >= 3 ? 'deferred-order-card' : '' }} bg-white rounded-2xl p-4 sm:p-5 border-2 border-t-4 {{ $isReady ? 'border-emerald-400 border-t-emerald-600 ring-4 ring-emerald-50 shadow-lg' : ($isCooking ? 'border-blue-200 border-t-blue-600' : 'border-purple-200 border-t-purple-500 opacity-95') }} shadow-sm flex flex-col justify-between transition">
                 <div>
                     <!-- Order Header -->
-                    <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
-                        <div>
-                            <div class="flex items-center gap-2">
-                                <span class="font-black text-lg text-slate-900">{{ $order->table_name }}</span>
-                                <span class="font-mono text-xs font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">{{ $order->order_number }}</span>
+                    <div class="flex flex-wrap items-start justify-between gap-2.5 border-b border-slate-100 pb-3">
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="font-black text-base sm:text-lg text-slate-900">{{ $order->table_name }}</span>
+                                <span class="font-mono text-xs font-extrabold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">{{ $order->order_number }}</span>
                             </div>
-                            <span class="text-[11px] text-slate-400">Tomado a las {{ $order->created_at->format('H:i') }} (hace {{ $order->elapsed_minutes }}m)</span>
+                            <span class="text-[11px] text-slate-500 font-medium block mt-0.5">🕒 {{ $order->created_at->format('H:i') }} &bull; hace {{ $order->elapsed_minutes }} min</span>
                         </div>
 
-                        <!-- Status badge (3 Official States) -->
-                        <div>
+                        <!-- Clear Status Badge -->
+                        <div class="shrink-0">
                             @if($isCooking)
-                                <span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 flex items-center gap-1">
-                                    <span class="w-2 h-2 rounded-full bg-blue-500 animate-ping"></span> En curso / En Cocina
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-black bg-blue-100 text-blue-900 border border-blue-300">
+                                    <span aria-hidden="true">🍳</span>
+                                    <span>Cocina y Bar</span>
                                 </span>
                             @elseif($isReady)
-                                <span class="px-2.5 py-1 rounded-lg text-xs font-black bg-emerald-500 text-white shadow-sm animate-pulse-slow">
-                                    ¡LISTA PARA SERVIR!
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-black bg-emerald-600 text-white shadow-sm animate-pulse-slow">
+                                    <span aria-hidden="true">🔔</span>
+                                    <span>Para Servir</span>
                                 </span>
                             @elseif($isPaid)
-                                <span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-purple-100 text-purple-800 border border-purple-200">
-                                    ✅ Cobrada
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-black bg-purple-100 text-purple-900 border border-purple-300">
+                                    <span aria-hidden="true">✅</span>
+                                    <span>Cobrada</span>
                                 </span>
                             @endif
                         </div>
@@ -263,6 +349,7 @@
                                     @if(!$isPaid)
                                         <!-- Individual 1x Dish Deletion Button -> Opens Justification Modal -->
                                         <button type="button"
+                                                data-no-spinner="1"
                                                 @click="openCancelModal('{{ route('waiter.orders.items.delete', [$order, $item]) }}', 'Eliminar 1x Plato Individual', '1x {{ addslashes($item->dish_name) }} ({{ $order->order_number }} - {{ $order->table_name }})')"
                                                 title="Eliminar este 1x plato con justificación"
                                                 aria-label="Eliminar 1x {{ $item->dish_name }}"
@@ -322,6 +409,7 @@
 
                             <!-- Delete Entire Comanda Button -> Opens Justification Modal -->
                             <button type="button"
+                                    data-no-spinner="1"
                                     @click="openCancelModal('{{ route('waiter.orders.delete', $order) }}', 'Anular Comanda Entera', 'Comanda {{ $order->order_number }} de {{ $order->table_name }} (S/. ' + '{{ number_format($order->total, 2) }}' + ')')"
                                     class="touch-target w-full py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer">
                                 <span>🗑️ Anular / Eliminar Comanda Entera</span>
@@ -350,13 +438,13 @@
     </div>
 
     <!-- MANDATORY JUSTIFICATION MODAL FOR DELETING A DISH OR CANCELLING AN ORDER -->
-    <div x-show="showCancelModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
+    <div x-show="showCancelModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60">
         <div @click.outside="showCancelModal = false" class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-4 border-2 border-rose-200 max-h-[90dvh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h2 class="text-lg font-black text-rose-700 flex items-center gap-2">
                     <span>🚨</span> <span x-text="cancelTitle"></span>
                 </h2>
-                <button @click="showCancelModal = false" type="button" class="text-slate-400 hover:text-slate-600 font-bold text-xl">&times;</button>
+                <button data-no-spinner="1" @click="showCancelModal = false" type="button" class="text-slate-400 hover:text-slate-600 font-bold text-xl">&times;</button>
             </div>
 
             <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900">
@@ -378,16 +466,16 @@
 
                     <!-- Quick Reason Chips -->
                     <div class="flex flex-wrap gap-1.5 mb-2">
-                        <button type="button" @click="cancelReason = 'Cliente cambió de opinión'" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition">
+                        <button type="button" data-no-spinner="1" @click="cancelReason = 'Cliente cambió de opinión'" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition">
                             Cliente cambió de opinión
                         </button>
-                        <button type="button" @click="cancelReason = 'Error al digitar el pedido'" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition">
+                        <button type="button" data-no-spinner="1" @click="cancelReason = 'Error al digitar el pedido'" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition">
                             Error al digitar el pedido
                         </button>
-                        <button type="button" @click="cancelReason = 'Demora en preparación'" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition">
+                        <button type="button" data-no-spinner="1" @click="cancelReason = 'Demora en preparación'" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition">
                             Demora en preparación
                         </button>
-                        <button type="button" @click="cancelReason = 'Producto agotado en cocina/bar'" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition">
+                        <button type="button" data-no-spinner="1" @click="cancelReason = 'Producto agotado en cocina/bar'" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition">
                             Producto agotado
                         </button>
                     </div>
@@ -402,7 +490,7 @@
                 </div>
 
                 <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-                    <button type="button" @click="showCancelModal = false" class="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-semibold text-xs">
+                    <button type="button" data-no-spinner="1" @click="showCancelModal = false" class="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-semibold text-xs">
                         Cancelar
                     </button>
                     <button type="submit" class="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-xs shadow-md transition cursor-pointer">

@@ -137,8 +137,10 @@
             auth()->user()->isAdmin() ||
             auth()->user()->isCook() ||
             auth()->user()->isBartender() ||
+            auth()->user()->isCashier() ||
             request()->routeIs('kitchen.*') ||
-            request()->routeIs('bar.*')
+            request()->routeIs('bar.*') ||
+            request()->routeIs('cashier.*')
         );
         $containerWidthClass = $isWideLayout
             ? 'w-[95%] sm:w-[92%] lg:w-[90%] max-w-[95%] sm:max-w-[92%] lg:max-w-[90%] mx-auto'
@@ -181,11 +183,14 @@
                             <a href="{{ route('admin.tables.index') }}" @if(request()->routeIs('admin.tables.*')) aria-current="page" @endif class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition {{ request()->routeIs('admin.tables.*') ? 'bg-slate-800 text-amber-400 ring-1 ring-amber-400/50' : 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
                                 🪑 Mesas & Reservas
                             </a>
-                            <a href="{{ route('admin.waiters.index') }}" @if(request()->routeIs('admin.waiters.*')) aria-current="page" @endif class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition {{ request()->routeIs('admin.waiters.*') ? 'bg-slate-800 text-amber-400 ring-1 ring-amber-400/50' : 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
-                                👥 Mozos
+                            <a href="{{ route('admin.staff.index') }}" @if(request()->routeIs('admin.staff.*') || request()->routeIs('admin.waiters.*')) aria-current="page" @endif class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition {{ (request()->routeIs('admin.staff.*') || request()->routeIs('admin.waiters.*')) ? 'bg-slate-800 text-amber-400 ring-1 ring-amber-400/50' : 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
+                                👥 Personal
                             </a>
                             <a href="{{ route('admin.orders.index') }}" @if(request()->routeIs('admin.orders.*')) aria-current="page" @endif class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition {{ request()->routeIs('admin.orders.*') ? 'bg-slate-800 text-amber-400 ring-1 ring-amber-400/50' : 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
                                 🧾 Comandas
+                            </a>
+                            <a href="{{ route('cashier.index') }}" @if(request()->routeIs('cashier.*')) aria-current="page" @endif class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-teal-400 hover:bg-slate-800/60 transition {{ request()->routeIs('cashier.*') ? 'bg-slate-800 ring-1 ring-teal-400/50' : '' }}">
+                                💰 Caja
                             </a>
                             <a href="{{ route('admin.cancellations.index') }}" @if(request()->routeIs('admin.cancellations.*')) aria-current="page" @endif class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition {{ request()->routeIs('admin.cancellations.*') ? 'bg-slate-800 text-rose-400 ring-1 ring-rose-400/50' : 'text-rose-300 hover:text-white hover:bg-slate-800/60' }}">
                                 🚨 Eliminaciones
@@ -220,6 +225,10 @@
                             <a href="{{ route('bar.index') }}" @if(request()->routeIs('bar.*')) aria-current="page" @endif class="px-3.5 py-1.5 rounded-lg text-sm font-semibold transition {{ request()->routeIs('bar.*') ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
                                 🍹 Monitor de Bar (Bebidas)
                             </a>
+                        @elseif(auth()->user()->isCashier())
+                            <a href="{{ route('cashier.index') }}" @if(request()->routeIs('cashier.*')) aria-current="page" @endif class="px-3.5 py-1.5 rounded-lg text-sm font-semibold transition {{ request()->routeIs('cashier.*') ? 'bg-teal-500/20 text-teal-300 border border-teal-500/40' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
+                                💰 Módulo de Caja & Reporte Diario
+                            </a>
                         @endif
                     </nav>
                     @endauth
@@ -245,6 +254,10 @@
                             @elseif(auth()->user()->isBartender())
                                 <span class="px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 flex items-center gap-1.5">
                                     <span class="w-2 h-2 rounded-full bg-cyan-400"></span> Bar
+                                </span>
+                            @elseif(auth()->user()->isCashier())
+                                <span class="px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-teal-500/20 text-teal-300 border border-teal-500/30 flex items-center gap-1.5">
+                                    <span class="w-2 h-2 rounded-full bg-teal-400"></span> Cajero
                                 </span>
                             @endif
                         </div>
@@ -289,8 +302,9 @@
                     <a href="{{ route('admin.dishes.index') }}" @if(request()->routeIs('admin.dishes.*')) aria-current="page" @endif class="touch-target flex items-center px-3 py-2.5 rounded-xl text-xs font-bold transition {{ request()->routeIs('admin.dishes.*') ? 'bg-slate-800 text-amber-400 ring-1 ring-amber-400/50' : 'text-slate-200 hover:bg-slate-800' }}">📋 Carta / Menú</a>
                     <a href="{{ route('admin.categories.index') }}" @if(request()->routeIs('admin.categories.*')) aria-current="page" @endif class="touch-target flex items-center px-3 py-2.5 rounded-xl text-xs font-bold transition {{ request()->routeIs('admin.categories.*') ? 'bg-slate-800 text-amber-400 ring-1 ring-amber-400/50' : 'text-slate-200 hover:bg-slate-800' }}">🏷️ Categorías</a>
                     <a href="{{ route('admin.tables.index') }}" @if(request()->routeIs('admin.tables.*')) aria-current="page" @endif class="touch-target flex items-center px-3 py-2.5 rounded-xl text-xs font-bold transition {{ request()->routeIs('admin.tables.*') ? 'bg-slate-800 text-amber-400 ring-1 ring-amber-400/50' : 'text-slate-200 hover:bg-slate-800' }}">🪑 Mesas & Reservas</a>
-                    <a href="{{ route('admin.waiters.index') }}" @if(request()->routeIs('admin.waiters.*')) aria-current="page" @endif class="touch-target flex items-center px-3 py-2.5 rounded-xl text-xs font-bold transition {{ request()->routeIs('admin.waiters.*') ? 'bg-slate-800 text-amber-400 ring-1 ring-amber-400/50' : 'text-slate-200 hover:bg-slate-800' }}">👥 Mozos</a>
+                    <a href="{{ route('admin.staff.index') }}" @if(request()->routeIs('admin.staff.*') || request()->routeIs('admin.waiters.*')) aria-current="page" @endif class="touch-target flex items-center px-3 py-2.5 rounded-xl text-xs font-bold transition {{ (request()->routeIs('admin.staff.*') || request()->routeIs('admin.waiters.*')) ? 'bg-slate-800 text-amber-400 ring-1 ring-amber-400/50' : 'text-slate-200 hover:bg-slate-800' }}">👥 Personal (Roles)</a>
                     <a href="{{ route('admin.orders.index') }}" @if(request()->routeIs('admin.orders.*')) aria-current="page" @endif class="touch-target flex items-center px-3 py-2.5 rounded-xl text-xs font-bold transition {{ request()->routeIs('admin.orders.*') ? 'bg-slate-800 text-amber-400 ring-1 ring-amber-400/50' : 'text-slate-200 hover:bg-slate-800' }}">🧾 Comandas</a>
+                    <a href="{{ route('cashier.index') }}" @if(request()->routeIs('cashier.*')) aria-current="page" @endif class="touch-target flex items-center px-3 py-2.5 rounded-xl text-xs font-bold transition {{ request()->routeIs('cashier.*') ? 'bg-slate-800 text-teal-300 ring-1 ring-teal-400/50' : 'text-teal-300 hover:bg-slate-800' }}">💰 Caja & Reporte Diario</a>
                     <a href="{{ route('admin.cancellations.index') }}" @if(request()->routeIs('admin.cancellations.*')) aria-current="page" @endif class="touch-target flex items-center px-3 py-2.5 rounded-xl text-xs font-bold transition {{ request()->routeIs('admin.cancellations.*') ? 'bg-slate-800 text-rose-400 ring-1 ring-rose-400/50' : 'text-rose-300 hover:bg-slate-800' }}">🚨 Eliminaciones</a>
                     <a href="{{ route('admin.activity.index') }}" @if(request()->routeIs('admin.activity.*')) aria-current="page" @endif class="touch-target flex items-center px-3 py-2.5 rounded-xl text-xs font-bold transition {{ request()->routeIs('admin.activity.*') ? 'bg-slate-800 text-purple-300 ring-1 ring-purple-400/50' : 'text-purple-300 hover:bg-slate-800' }}">🛡️ Bitácora de Actividad</a>
                     <a href="{{ route('admin.settings.kitchen') }}" @if(request()->routeIs('admin.settings.kitchen')) aria-current="page" @endif class="touch-target flex items-center px-3 py-2.5 rounded-xl text-xs font-bold transition {{ request()->routeIs('admin.settings.kitchen') ? 'bg-slate-800 text-amber-400 ring-1 ring-amber-400/50' : 'text-slate-200 hover:bg-slate-800' }}">⏱️ Semáforo</a>
@@ -304,6 +318,8 @@
                     <a href="{{ route('kitchen.index') }}" @if(request()->routeIs('kitchen.*')) aria-current="page" @endif class="touch-target flex items-center px-3 py-2.5 rounded-xl text-xs font-bold text-orange-300 bg-slate-800/60 hover:bg-slate-800">👨‍🍳 Monitor de Cocina (KDS)</a>
                 @elseif(auth()->user()->isBartender())
                     <a href="{{ route('bar.index') }}" @if(request()->routeIs('bar.*')) aria-current="page" @endif class="touch-target flex items-center px-3 py-2.5 rounded-xl text-xs font-bold text-cyan-300 bg-slate-800/60 hover:bg-slate-800">🍹 Monitor de Bar (Bebidas)</a>
+                @elseif(auth()->user()->isCashier())
+                    <a href="{{ route('cashier.index') }}" @if(request()->routeIs('cashier.*')) aria-current="page" @endif class="touch-target flex items-center px-3 py-2.5 rounded-xl text-xs font-bold text-teal-300 bg-slate-800/60 hover:bg-slate-800">💰 Módulo de Caja & Reporte Diario</a>
                 @endif
             </div>
         </div>
@@ -573,7 +589,7 @@
                     const href = link.getAttribute('href') || '';
                     if (!href || href.startsWith('#') || href.startsWith('javascript:') || link.target === '_blank') return;
 
-                    if (href.includes('exportar-excel')) {
+                    if (href.includes('exportar-excel') || href.includes('/excel')) {
                         activateButtonSpinner(link, 2200);
                         showGlobalLoader('Generando reporte Excel...');
                         setTimeout(hideGlobalLoader, 2200);

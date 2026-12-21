@@ -44,6 +44,10 @@ class CheckRole
             return redirect()->route('bar.index')->with('error', 'No tienes permiso para acceder a esa sección.');
         }
 
+        if ($user->isCashier()) {
+            return redirect()->route('cashier.index')->with('error', 'No tienes permiso para acceder a esa sección.');
+        }
+
         abort(403, 'Acceso denegado: rol no autorizado.');
     }
 }

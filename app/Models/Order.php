@@ -23,6 +23,7 @@ class Order extends Model
         'dining_table_id',
         'table_name',
         'user_id',
+        'cash_collection_id',
         'status',
         'notes',
         'total',
@@ -48,6 +49,11 @@ class Order extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function cashCollection(): BelongsTo
+    {
+        return $this->belongsTo(CashCollection::class, 'cash_collection_id');
     }
 
     public function table(): BelongsTo

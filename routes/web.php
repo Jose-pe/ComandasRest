@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BarController;
+use App\Http\Controllers\CashierController;
 use App\Http\Controllers\KitchenController;
 use App\Http\Controllers\WaiterController;
 use Illuminate\Support\Facades\Route;
@@ -15,6 +16,7 @@ Route::get('/', function () {
         if ($user->isWaiter()) return redirect()->route('waiter.dashboard');
         if ($user->isCook()) return redirect()->route('kitchen.index');
         if ($user->isBartender()) return redirect()->route('bar.index');
+        if ($user->isCashier()) return redirect()->route('cashier.index');
     }
     return redirect()->route('login');
 });
@@ -52,11 +54,16 @@ Route::middleware('auth')->group(function () {
         Route::post('/reservas', [AdminController::class, 'storeReservation'])->name('reservations.store');
         Route::patch('/reservas/{reservation}/estado', [AdminController::class, 'updateReservationStatus'])->name('reservations.status');
 
-        // Waiters Management (Mozos)
+        // Waiters Management (Legacy shortcut) & Full Staff Management (Mozos, Cocineros, Bartenders, Cajeros)
         Route::get('/mozos', [AdminController::class, 'waiters'])->name('waiters.index');
         Route::post('/mozos', [AdminController::class, 'storeWaiter'])->name('waiters.store');
         Route::put('/mozos/{waiter}', [AdminController::class, 'updateWaiter'])->name('waiters.update');
         Route::delete('/mozos/{waiter}', [AdminController::class, 'deleteWaiter'])->name('waiters.delete');
+
+        Route::get('/personal', [AdminController::class, 'staff'])->name('staff.index');
+        Route::post('/personal', [AdminController::class, 'storeStaff'])->name('staff.store');
+        Route::put('/personal/{member}', [AdminController::class, 'updateStaff'])->name('staff.update');
+        Route::delete('/personal/{member}', [AdminController::class, 'deleteStaff'])->name('staff.delete');
 
         // Kitchen Traffic Light Rules Configuration (Semáforo de Cocina/Bar)
         Route::get('/configuracion-cocina', [AdminController::class, 'kitchenSettings'])->name('settings.kitchen');
@@ -110,5 +117,14 @@ Route::middleware('auth')->group(function () {
         Route::get('/api/orders', [BarController::class, 'apiOrders'])->name('api.orders');
         Route::post('/orders/{order}/despachar', [BarController::class, 'dispatchOrder'])->name('orders.dispatch');
         Route::post('/orders/{order}/revertir', [BarController::class, 'revertOrder'])->name('orders.revert');
+    });
+
+    // CASHIER & DAILY CASH COLLECTIONS MODULE (Cashier and Admin ONLY)
+    Route::middleware('role:cashier,admin')->prefix('caja')->name('cashier.')->group(function () {
+        Route::get('/', [CashierController::class, 'index'])->name('index');
+        Route::get('/api/live', [CashierController::class, 'apiLive'])->name('api.live');
+        Route::post('/cobros/{collection}/aceptar', [CashierController::class, 'acceptCollection'])->name('collections.accept');
+        Route::post('/pos/{pos}/asignar', [CashierController::class, 'assignPos'])->name('pos.assign');
+        Route::get('/reporte-diario/excel', [CashierController::class, 'exportDailyExcel'])->name('report.export');
     });
 });

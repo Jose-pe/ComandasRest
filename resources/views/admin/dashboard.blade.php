@@ -43,8 +43,11 @@
             <a href="{{ route('admin.tables.index') }}" class="touch-target inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs shadow-sm transition">
                 <span>🪑 Mesas</span>
             </a>
-            <a href="{{ route('admin.waiters.index') }}" class="touch-target inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs shadow-sm transition">
-                <span>👥 Mozos</span>
+            <a href="{{ route('admin.staff.index') }}" class="touch-target inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs shadow-sm transition">
+                <span>👥 Personal</span>
+            </a>
+            <a href="{{ route('cashier.index') }}" class="touch-target inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-sm transition">
+                <span>💰 Caja{{ ($stats['pending_cash_count'] ?? 0) > 0 ? ' (' . $stats['pending_cash_count'] . ')' : '' }}</span>
             </a>
             <a href="{{ route('admin.settings.kitchen') }}" class="touch-target inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs shadow-sm transition">
                 <span>⏱️ Semáforo</span>
@@ -107,11 +110,11 @@
 
         <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-sm min-w-0">
             <div class="flex items-center justify-between gap-1">
-                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Personal Mozos</span>
+                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Personal Total</span>
                 <span class="w-6 h-6 rounded-lg bg-teal-100 text-teal-700 flex items-center justify-center text-xs shrink-0">👥</span>
             </div>
-            <div class="mt-2 text-xl sm:text-2xl font-black text-slate-900 tabular-nums">{{ $stats['total_waiters'] }}</div>
-            <div class="text-[10px] text-teal-600 font-semibold">Registrados</div>
+            <div class="mt-2 text-xl sm:text-2xl font-black text-slate-900 tabular-nums">{{ $stats['total_staff'] ?? $stats['total_waiters'] }}</div>
+            <div class="text-[10px] text-teal-600 font-semibold">{{ $stats['total_waiters'] }} mozos &bull; Roles activos</div>
         </div>
 
         <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-sm min-w-0">

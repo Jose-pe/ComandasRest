@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
 use App\Models\CancellationLog;
+use App\Models\CashCollection;
 use App\Models\Category;
 use App\Models\DiningTable;
 use App\Models\Dish;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\PosTerminal;
 use App\Models\TableReservation;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -75,6 +77,10 @@ class WaiterController extends Controller
 
         $liveSignature = $this->computeLiveSignature($userId);
 
+        $posSummaries = PosTerminal::getStatusSummaries();
+        $myPosAlerts = $posSummaries->filter(fn ($p) => $p['needs_alert'])->values();
+        $myAssignedPos = $posSummaries->first(fn ($p) => (int) $p['assigned_waiter_id'] === (int) $userId);
+
         return view('waiter.dashboard', compact(
             'tables',
             'myActiveOrdersCount',
@@ -84,7 +90,9 @@ class WaiterController extends Controller
             'myPendingCancellations',
             'myResolvedCancellations',
             'reservationsList',
-            'liveSignature'
+            'liveSignature',
+            'myPosAlerts',
+            'myAssignedPos'
         ));
     }
 
@@ -576,6 +584,10 @@ class WaiterController extends Controller
 
         $liveSignature = $this->computeLiveSignature($userId);
 
+        $posTerminals = PosTerminal::getStatusSummaries();
+        $myAssignedPos = $posTerminals->first(fn ($p) => (int) $p['assigned_waiter_id'] === (int) $userId);
+        $posAlerts = $posTerminals->filter(fn ($p) => $p['needs_alert'])->values();
+
         return view('waiter.table-bill', compact(
             'table',
             'activeOrders',
@@ -583,7 +595,10 @@ class WaiterController extends Controller
             'grandTotal',
             'myPendingCancellations',
             'myResolvedCancellations',
-            'liveSignature'
+            'liveSignature',
+            'posTerminals',
+            'myAssignedPos',
+            'posAlerts'
         ));
     }
 
@@ -597,7 +612,7 @@ class WaiterController extends Controller
                 ->with('error', "No puedes cobrar la {$table->table_number} porque pertenece a otro mozo.");
         }
 
-        $activeOrdersQuery = $table->activeOrders();
+        $activeOrdersQuery = $table->activeOrders()->with('items');
         if (! Auth::user()->isAdmin()) {
             $activeOrdersQuery->where('user_id', Auth::id());
         }
@@ -608,10 +623,50 @@ class WaiterController extends Controller
             return redirect()->route('waiter.dashboard')->with('error', "No hay pedidos pendientes de cobro para la {$table->table_number}.");
         }
 
+        $validated = $request->validate([
+            'payment_method' => 'nullable|in:' . implode(',', array_keys(CashCollection::PAYMENT_METHODS)),
+            'tip_amount' => 'nullable|numeric|min:0|max:5000',
+            'pos_terminal_id' => 'nullable|exists:pos_terminals,id',
+        ]);
+
+        $paymentMethod = $validated['payment_method'] ?? 'efectivo';
+        $tipAmount = isset($validated['tip_amount']) ? round((float) $validated['tip_amount'], 2) : 0.0;
+        $posTerminalId = ! empty($validated['pos_terminal_id']) ? (int) $validated['pos_terminal_id'] : null;
+
+        // If paying with card and no POS explicitly selected, try the waiter's assigned POS
+        if ($paymentMethod === 'tarjeta' && ! $posTerminalId) {
+            PosTerminal::ensureDefaults();
+            $assignedPos = PosTerminal::where('assigned_waiter_id', Auth::id())->first();
+            $posTerminalId = $assignedPos?->id;
+        }
+
+        $posAlertWarning = null;
+        if ($paymentMethod === 'tarjeta' && $posTerminalId) {
+            $pos = PosTerminal::find($posTerminalId);
+            if ($pos) {
+                $currentTotal = $pos->getCardTotalForDate();
+                $billAmount = (float) $activeOrders->sum('total');
+                $projectedTotal = $currentTotal + $billAmount + $tipAmount;
+
+                if ($currentTotal >= (float) $pos->limit_amount) {
+                    return back()->with('error', "🚫 {$pos->name} ha alcanzado el límite diario de S/. " . number_format((float) $pos->limit_amount, 2) . ". No se pueden realizar más cobros con tarjeta en este POS. Usa otro método de pago (Efectivo / Yape / Plin).");
+                }
+
+                if ($projectedTotal > (float) $pos->limit_amount) {
+                    return back()->with('error', "🚫 Este cobro (S/. " . number_format($billAmount + $tipAmount, 2) . ") haría que {$pos->name} supere el límite de S/. " . number_format((float) $pos->limit_amount, 2) . " (acumulado actual: S/. " . number_format($currentTotal, 2) . ").");
+                }
+
+                if ($projectedTotal >= (float) $pos->warning_threshold) {
+                    $posAlertWarning = " ⚠️ ALERTA POS: {$pos->name} acumuló S/. " . number_format($projectedTotal, 2) . " (cerca del límite de S/. " . number_format((float) $pos->limit_amount, 2) . "). ¡Evitar más cobros con tarjeta/POS!";
+                }
+            }
+        }
+
         $totalPaid = 0;
         $orderCodes = [];
+        $cashCollection = null;
 
-        DB::transaction(function () use ($activeOrders, $table, &$totalPaid, &$orderCodes) {
+        DB::transaction(function () use ($activeOrders, $table, $paymentMethod, $tipAmount, $posTerminalId, &$totalPaid, &$orderCodes, &$cashCollection) {
             $paidTimestamp = Carbon::now();
 
             foreach ($activeOrders as $order) {
@@ -622,6 +677,17 @@ class WaiterController extends Controller
                 $totalPaid += $order->total;
                 $orderCodes[] = $order->order_number;
             }
+
+            // Register consolidated waiter collection so Cashier can accept money into Caja
+            $cashCollection = CashCollection::createFromOrders(
+                $activeOrders,
+                $table,
+                Auth::user(),
+                $paidTimestamp,
+                $paymentMethod,
+                $tipAmount,
+                $paymentMethod === 'tarjeta' ? $posTerminalId : null
+            );
 
             // Ensure any seated reservation on this table has resolved_at strictly before paid_at so its ficha closes upon payment
             $table->reservations()
@@ -634,17 +700,19 @@ class WaiterController extends Controller
 
         $ordersList = implode(', ', $orderCodes);
         $formattedTotal = number_format($totalPaid, 2);
+        $formattedTip = number_format($tipAmount, 2);
+        $collectionCode = $cashCollection ? $cashCollection->collection_code : '';
 
         ActivityLog::record(
             'cobrar_cuenta_mesa',
             'Comandas',
-            "Cobró la cuenta unificada de {$table->table_number} ({$ordersList}) por S/. {$formattedTotal} y liberó la mesa.",
+            "Cobró la cuenta unificada de {$table->table_number} ({$ordersList}) por S/. {$formattedTotal} + Propina S/. {$formattedTip} [{$paymentMethod}] [Cobro {$collectionCode} enviado a Caja] y liberó la mesa.",
             'DiningTable',
             $table->table_number
         );
 
         return redirect()->route('waiter.dashboard')
-            ->with('success', "¡Cuenta unificada de la {$table->table_number} cobrada exitosamente por un total de S/. {$formattedTotal} ({$ordersList})! La mesa ha quedado libre.");
+            ->with('success', "¡Cuenta unificada de la {$table->table_number} cobrada exitosamente por S/. {$formattedTotal}" . ($tipAmount > 0 ? " + Propina S/. {$formattedTip}" : '') . " ({$ordersList})! El cobro {$collectionCode} fue enviado a Caja y la mesa ha quedado libre." . ($posAlertWarning ?: ''));
     }
 
     /**
@@ -657,31 +725,45 @@ class WaiterController extends Controller
         }
 
         $paidTimestamp = Carbon::now();
-        $order->status = Order::STATUS_PAID;
-        $order->paid_at = $paidTimestamp;
-        $order->save();
+        $cashCollection = null;
+
+        DB::transaction(function () use ($order, $paidTimestamp, &$cashCollection) {
+            $order->status = Order::STATUS_PAID;
+            $order->paid_at = $paidTimestamp;
+            $order->save();
+
+            $cashCollection = CashCollection::createFromOrders(
+                collect([$order->load('items')]),
+                $order->table,
+                Auth::user(),
+                $paidTimestamp
+            );
+
+            if ($order->table) {
+                $order->table->reservations()
+                    ->where('status', TableReservation::STATUS_SEATED)
+                    ->where('resolved_at', '>=', $paidTimestamp)
+                    ->update(['resolved_at' => $paidTimestamp->copy()->subSecond()]);
+
+                $order->table->syncAvailability();
+            }
+        });
+
+        $collectionCode = $cashCollection ? $cashCollection->collection_code : '';
 
         ActivityLog::record(
             'cobrar_comanda',
             'Comandas',
-            "Cobró la comanda {$order->order_number} ({$order->table_name}) por S/. " . number_format((float) $order->total, 2) . ".",
+            "Cobró la comanda {$order->order_number} ({$order->table_name}) por S/. " . number_format((float) $order->total, 2) . " [Cobro {$collectionCode} enviado a Caja].",
             'Order',
             $order->order_number
         );
 
-        if ($order->table) {
-            $order->table->reservations()
-                ->where('status', TableReservation::STATUS_SEATED)
-                ->where('resolved_at', '>=', $paidTimestamp)
-                ->update(['resolved_at' => $paidTimestamp->copy()->subSecond()]);
-
-            $order->table->syncAvailability();
-            if ($order->table->status === 'available') {
-                return back()->with('success', "¡Comanda {$order->order_number} cobrada! La {$order->table->table_number} no tiene más pedidos y ha quedado libre.");
-            }
+        if ($order->table && $order->table->status === 'available') {
+            return back()->with('success', "¡Comanda {$order->order_number} cobrada ({$collectionCode} enviado a Caja)! La {$order->table->table_number} no tiene más pedidos y ha quedado libre.");
         }
 
-        return back()->with('success', "Comanda {$order->order_number} marcada como cobrada. Aún quedan otros pedidos activos en la mesa.");
+        return back()->with('success', "Comanda {$order->order_number} marcada como cobrada ({$collectionCode} enviado a Caja). Aún quedan otros pedidos activos en la mesa.");
     }
 
     /**

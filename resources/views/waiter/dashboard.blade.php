@@ -61,6 +61,36 @@
         </div>
     </div>
 
+    <!-- Real-time POS Card Limit Alert Banner (≥ S/. 6,900.00 warning / ≥ S/. 7,000.00 blocked) -->
+    @if(isset($myPosAlerts) && $myPosAlerts->isNotEmpty())
+        <div class="space-y-2.5">
+            @foreach($myPosAlerts as $posAlert)
+                @php $isBlocked = $posAlert['is_blocked']; @endphp
+                <div class="p-4 rounded-2xl border-2 shadow-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 {{ $isBlocked ? 'bg-rose-50 border-rose-500 text-rose-950' : 'bg-amber-50 border-amber-400 text-amber-950' }}">
+                    <div class="flex items-start gap-3">
+                        <span class="text-2xl">{{ $isBlocked ? '🚫' : '⚠️' }}</span>
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="px-2 py-0.5 rounded text-[10px] font-black uppercase {{ $isBlocked ? 'bg-rose-600 text-white' : 'bg-amber-500 text-slate-950' }}">
+                                    {{ $isBlocked ? 'LÍMITE POS ALCANZADO' : 'ALERTA POS: CERCA AL LÍMITE' }}
+                                </span>
+                                <span class="font-black text-sm">{{ $posAlert['name'] }} ({{ $posAlert['code'] }})</span>
+                                @if($posAlert['assigned_waiter_name'])
+                                    <span class="text-xs font-semibold text-slate-600">&bull; Asignado a: {{ $posAlert['assigned_waiter_name'] }}</span>
+                                @endif
+                            </div>
+                            <p class="text-xs font-bold mt-1">
+                                Acumulado hoy: <span class="font-mono">S/. {{ number_format($posAlert['total_charged'], 2) }}</span> / S/. {{ number_format($posAlert['limit_amount'], 2) }}
+                                &bull; Disponible: <span class="font-mono">S/. {{ number_format($posAlert['remaining_amount'], 2) }}</span>.
+                                <strong>No realizar más cobros con tarjeta en este POS.</strong>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    @endif
+
     <!-- Real-time Cancellation Resolution Notifications (Approved / Rejected by Admin) -->
     @if(isset($myResolvedCancellations) && $myResolvedCancellations->count() > 0)
         <div class="space-y-2.5">

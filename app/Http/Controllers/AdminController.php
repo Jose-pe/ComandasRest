@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
 use App\Models\CancellationLog;
+use App\Models\CashCollection;
 use App\Models\Category;
 use App\Models\DiningTable;
 use App\Models\Dish;
@@ -40,6 +41,9 @@ class AdminController extends Controller
             'occupied_tables' => DiningTable::where('status', 'occupied')->count(),
             'reserved_tables' => DiningTable::where('status', 'reserved')->count(),
             'total_waiters' => User::where('role', 'waiter')->count(),
+            'total_staff' => User::whereIn('role', User::STAFF_ROLES)->count(),
+            'pending_cash_count' => CashCollection::where('status', CashCollection::STATUS_PENDING)->count(),
+            'received_cash_today' => CashCollection::where('status', CashCollection::STATUS_RECEIVED)->whereDate('received_at', $today)->sum('amount'),
             'cancellations_count' => CancellationLog::count(),
             'pending_cancellations_count' => CancellationLog::where('status', CancellationLog::STATUS_PENDING)->count(),
             'cancellations_amount' => CancellationLog::where('status', CancellationLog::STATUS_APPROVED)->sum('amount'),
@@ -567,6 +571,157 @@ class AdminController extends Controller
 
         return redirect()->route('admin.waiters.index')
             ->with('success', "Mozo '{$name}' eliminado del sistema.");
+    }
+
+    // -------------------------------------------------------------
+    // FULL STAFF MANAGEMENT (MOZOS, COCINEROS, BARTENDERS, CAJEROS)
+    // -------------------------------------------------------------
+    public function staff(Request $request)
+    {
+        $roleFilter = $request->get('role', 'all');
+        if (! in_array($roleFilter, array_merge(['all'], User::STAFF_ROLES), true)) {
+            $roleFilter = 'all';
+        }
+
+        $countsRaw = User::whereIn('role', User::STAFF_ROLES)
+            ->selectRaw('role, COUNT(*) as total')
+            ->groupBy('role')
+            ->pluck('total', 'role');
+
+        $roleCounts = [
+            'waiter' => (int) ($countsRaw['waiter'] ?? 0),
+            'cook' => (int) ($countsRaw['cook'] ?? 0),
+            'bartender' => (int) ($countsRaw['bartender'] ?? 0),
+            'cashier' => (int) ($countsRaw['cashier'] ?? 0),
+        ];
+        $roleCounts['all'] = array_sum($roleCounts);
+
+        $query = User::whereIn('role', User::STAFF_ROLES)
+            ->withCount([
+                'orders',
+                'orders as active_orders_count' => function ($q) {
+                    $q->whereIn('status', ['pending', 'cooking', 'ready']);
+                },
+                'waiterCollections as pending_collections_count' => function ($q) {
+                    $q->where('status', CashCollection::STATUS_PENDING);
+                },
+                'cashierCollections as received_collections_count' => function ($q) {
+                    $q->where('status', CashCollection::STATUS_RECEIVED);
+                },
+            ])
+            ->withSum('orders as total_sales', 'total')
+            ->withSum(['cashierCollections as total_cash_received' => function ($q) {
+                $q->where('status', CashCollection::STATUS_RECEIVED);
+            }], 'amount');
+
+        if ($roleFilter !== 'all') {
+            $query->where('role', $roleFilter);
+        }
+
+        $staff = $query
+            ->orderByRaw("CASE role WHEN 'waiter' THEN 1 WHEN 'cook' THEN 2 WHEN 'bartender' THEN 3 WHEN 'cashier' THEN 4 ELSE 5 END")
+            ->orderBy('name')
+            ->get();
+
+        return view('admin.staff.index', compact('staff', 'roleFilter', 'roleCounts'));
+    }
+
+    public function storeStaff(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|string|email|max:255|unique:users,email',
+            'password' => 'required|string|min:6',
+            'role' => 'required|in:' . implode(',', User::STAFF_ROLES),
+        ], [
+            'role.in' => 'El rol seleccionado no es válido. Debe ser Mozo, Cocinero, Bartender o Cajero.',
+        ]);
+
+        $member = User::create([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'password' => Hash::make($validated['password']),
+            'role' => $validated['role'],
+        ]);
+
+        ActivityLog::record(
+            'crear_personal',
+            'Personal',
+            "Registró a '{$member->name}' ({$member->email}) con el rol {$member->role_label}.",
+            'User',
+            $member->name
+        );
+
+        return redirect()->route('admin.staff.index', ['role' => $validated['role']])
+            ->with('success', "{$member->role_label} '{$member->name}' registrado exitosamente con acceso restringido a su módulo.");
+    }
+
+    public function updateStaff(Request $request, User $member)
+    {
+        if (! in_array($member->role, User::STAFF_ROLES, true)) {
+            abort(403, 'Solo se puede editar personal operativo (Mozos, Cocineros, Bartenders o Cajeros).');
+        }
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|string|email|max:255|unique:users,email,' . $member->id,
+            'role' => 'required|in:' . implode(',', User::STAFF_ROLES),
+            'password' => 'nullable|string|min:6',
+        ]);
+
+        $oldRoleLabel = $member->role_label;
+        $member->name = $validated['name'];
+        $member->email = $validated['email'];
+        $member->role = $validated['role'];
+
+        if (! empty($validated['password'])) {
+            $member->password = Hash::make($validated['password']);
+        }
+
+        $member->save();
+
+        ActivityLog::record(
+            'editar_personal',
+            'Personal',
+            "Actualizó a '{$member->name}' ({$member->email}) - Rol: {$oldRoleLabel} → {$member->role_label}.",
+            'User',
+            $member->name
+        );
+
+        return redirect()->route('admin.staff.index', ['role' => $member->role])
+            ->with('success', "Datos de '{$member->name}' ({$member->role_label}) actualizados correctamente.");
+    }
+
+    public function deleteStaff(User $member)
+    {
+        if (! in_array($member->role, User::STAFF_ROLES, true)) {
+            abort(403, 'Solo se puede eliminar personal operativo (Mozos, Cocineros, Bartenders o Cajeros).');
+        }
+
+        $activeOrdersCount = $member->orders()->whereIn('status', ['pending', 'cooking', 'ready'])->count();
+        if ($activeOrdersCount > 0) {
+            return back()->with('error', "No se puede eliminar a '{$member->name}' porque tiene {$activeOrdersCount} comanda(s) activas.");
+        }
+
+        $pendingCollectionsCount = $member->waiterCollections()->where('status', CashCollection::STATUS_PENDING)->count();
+        if ($pendingCollectionsCount > 0) {
+            return back()->with('error', "No se puede eliminar a '{$member->name}' porque tiene {$pendingCollectionsCount} cobro(s) pendiente(s) de rendir en caja.");
+        }
+
+        $name = $member->name;
+        $roleLabel = $member->role_label;
+        $member->delete();
+
+        ActivityLog::record(
+            'eliminar_personal',
+            'Personal',
+            "Eliminó al {$roleLabel} '{$name}' del sistema.",
+            'User',
+            $name
+        );
+
+        return redirect()->route('admin.staff.index')
+            ->with('success', "{$roleLabel} '{$name}' eliminado del sistema.");
     }
 
     // -------------------------------------------------------------
@@ -1157,6 +1312,9 @@ class AdminController extends Controller
             'reserved_tables' => DiningTable::where('status', 'reserved')->count(),
             'reservations_count' => TableReservation::count(),
             'total_waiters' => User::where('role', 'waiter')->count(),
+            'total_staff' => User::whereIn('role', User::STAFF_ROLES)->count(),
+            'pending_cash_count' => CashCollection::where('status', CashCollection::STATUS_PENDING)->count(),
+            'received_cash_today' => CashCollection::where('status', CashCollection::STATUS_RECEIVED)->whereDate('received_at', $today)->sum('amount'),
             'cancellations_count' => CancellationLog::count(),
             'pending_cancellations_count' => CancellationLog::where('status', CancellationLog::STATUS_PENDING)->count(),
             'cancellations_amount' => number_format((float) CancellationLog::where('status', CancellationLog::STATUS_APPROVED)->sum('amount'), 2),

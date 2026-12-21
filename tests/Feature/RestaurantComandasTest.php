@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\CashCollection;
 use App\Models\Category;
 use App\Models\DiningTable;
 use App\Models\Dish;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\PosTerminal;
 use App\Models\RestaurantSetting;
 use App\Models\TableReservation;
 use App\Models\User;
@@ -1082,5 +1084,228 @@ class RestaurantComandasTest extends TestCase
             ->assertSee('Cobrar Cuenta y Liberar Mesa')
             ->assertDontSee('Anular Comanda')
             ->assertDontSee('Eliminar 1x Plato de la Cuenta');
+    }
+
+    public function test_admin_can_register_all_staff_roles_and_routes_are_strictly_restricted_by_role(): void
+    {
+        // 1. Admin registers a waiter, cook, bartender, and cashier via /admin/personal
+        $this->actingAs($this->admin);
+        $this->get(route('admin.staff.index'))->assertStatus(200)->assertSee('Registro y Gestión de Personal');
+
+        $staffPayloads = [
+            ['name' => 'Mozo Nuevo', 'email' => 'mozo.nuevo@test.com', 'password' => 'secret123', 'role' => 'waiter'],
+            ['name' => 'Cocinero Nuevo', 'email' => 'cocinero.nuevo@test.com', 'password' => 'secret123', 'role' => 'cook'],
+            ['name' => 'Bartender Nuevo', 'email' => 'bartender.nuevo@test.com', 'password' => 'secret123', 'role' => 'bartender'],
+            ['name' => 'Cajero Nuevo', 'email' => 'cajero.nuevo@test.com', 'password' => 'secret123', 'role' => 'cashier'],
+        ];
+
+        foreach ($staffPayloads as $payload) {
+            $this->post(route('admin.staff.store'), $payload)
+                ->assertRedirect(route('admin.staff.index', ['role' => $payload['role']]));
+
+            $this->assertDatabaseHas('users', [
+                'email' => $payload['email'],
+                'role' => $payload['role'],
+            ]);
+        }
+
+        $cashier = User::where('email', 'cajero.nuevo@test.com')->firstOrFail();
+
+        // 2. Admin can update a staff member's name and role
+        $this->put(route('admin.staff.update', $cashier), [
+            'name' => 'Cajero Principal',
+            'email' => 'cajero.nuevo@test.com',
+            'role' => 'cashier',
+        ])->assertRedirect(route('admin.staff.index', ['role' => 'cashier']));
+
+        $this->assertDatabaseHas('users', ['id' => $cashier->id, 'name' => 'Cajero Principal', 'role' => 'cashier']);
+
+        // 3. Strict role-based route isolation:
+        // Cashier can ONLY access /caja, blocked from /admin, /mozo, /cocina, /bar
+        $this->actingAs($cashier);
+        $this->get(route('cashier.index'))->assertStatus(200)->assertSee('Módulo de Caja');
+        $this->get(route('cashier.api.live'))->assertStatus(200)->assertJson(['success' => true]);
+        $this->get(route('admin.dashboard'))->assertRedirect(route('cashier.index'));
+        $this->get(route('admin.staff.index'))->assertRedirect(route('cashier.index'));
+        $this->get(route('waiter.dashboard'))->assertRedirect(route('cashier.index'));
+        $this->get(route('kitchen.index'))->assertRedirect(route('cashier.index'));
+        $this->get(route('bar.index'))->assertRedirect(route('cashier.index'));
+
+        // Waiter, Cook, Bartender are ALL blocked from /caja
+        $this->actingAs($this->waiter1);
+        $this->get(route('cashier.index'))->assertRedirect(route('waiter.dashboard'));
+
+        $this->actingAs($this->cook);
+        $this->get(route('cashier.index'))->assertRedirect(route('kitchen.index'));
+
+        $this->actingAs($this->bartender);
+        $this->get(route('cashier.index'))->assertRedirect(route('bar.index'));
+    }
+
+    public function test_waiter_consolidated_payment_creates_cash_collection_and_cashier_accepts_into_caja_with_daily_report(): void
+    {
+        $cashier = User::create([
+            'name' => 'Valeria Cajera',
+            'email' => 'valeria.caja@test.com',
+            'password' => bcrypt('caja123'),
+            'role' => User::ROLE_CASHIER,
+        ]);
+
+        // 1. Waiter creates TWO separate orders on the same table (consolidated attention)
+        $this->actingAs($this->waiter1);
+        $this->post(route('waiter.orders.store'), [
+            'table_id' => $this->table->id,
+            'items' => [
+                ['dish_id' => $this->dish->id, 'quantity' => 1], // S/. 35.00
+            ],
+        ]);
+        $this->post(route('waiter.orders.store'), [
+            'table_id' => $this->table->id,
+            'items' => [
+                ['dish_id' => $this->dish->id, 'quantity' => 2], // S/. 70.00
+            ],
+        ]);
+
+        $orders = Order::orderBy('id')->get();
+        $this->assertCount(2, $orders);
+
+        // Kitchen dispatches both orders
+        $this->actingAs($this->cook);
+        foreach ($orders as $ord) {
+            $this->post(route('kitchen.orders.dispatch', $ord));
+        }
+
+        // 2. Waiter charges the unified table bill (S/. 105.00)
+        $this->actingAs($this->waiter1);
+        $this->post(route('waiter.tables.pay', $this->table))
+            ->assertRedirect(route('waiter.dashboard'));
+
+        // A pending CashCollection is created linking waiter + both consolidated orders
+        $collection = CashCollection::with('orders')->first();
+        $this->assertNotNull($collection);
+        $this->assertEquals(CashCollection::STATUS_PENDING, $collection->status);
+        $this->assertEquals($this->waiter1->id, $collection->waiter_id);
+        $this->assertNull($collection->cashier_id);
+        $this->assertEquals(105.00, (float) $collection->amount);
+        $this->assertEquals(2, $collection->orders_count);
+        $this->assertCount(2, $collection->orders);
+        $this->assertStringContainsString($orders[0]->order_number, $collection->order_numbers);
+        $this->assertStringContainsString($orders[1]->order_number, $collection->order_numbers);
+
+        // 3. Cashier views /caja and sees the pending waiter collection
+        $this->actingAs($cashier);
+        $this->get(route('cashier.index'))
+            ->assertStatus(200)
+            ->assertSee($collection->collection_code)
+            ->assertSee($this->waiter1->name)
+            ->assertSee('105.00')
+            ->assertSee($orders[0]->order_number)
+            ->assertSee($orders[1]->order_number);
+
+        // 4. Cashier clicks "Aceptar Cobro e Ingresar a Caja"
+        $this->post(route('cashier.collections.accept', $collection), [
+            'payment_method' => 'yape_plin',
+            'cashier_notes' => 'Verificado en Yape',
+        ])->assertRedirect();
+
+        $collection->refresh();
+        $this->assertEquals(CashCollection::STATUS_RECEIVED, $collection->status);
+        $this->assertEquals($cashier->id, $collection->cashier_id);
+        $this->assertEquals('Valeria Cajera', $collection->cashier_name);
+        $this->assertEquals('yape_plin', $collection->payment_method);
+        $this->assertNotNull($collection->received_at);
+        $this->assertEquals(2, $collection->orders()->count());
+
+        // Activity log recorded the cashier acceptance
+        $this->assertDatabaseHas('activity_logs', [
+            'user_id' => $cashier->id,
+            'action' => 'aceptar_ingreso_caja',
+            'module' => 'Caja',
+            'target_ref' => $collection->collection_code,
+        ]);
+
+        // 5. Daily Report & Excel Export include waiter, cashier, consolidated orders, and total
+        $this->get(route('cashier.index'))
+            ->assertStatus(200)
+            ->assertSee('Ingresado a Caja')
+            ->assertSee('Valeria Cajera')
+            ->assertSee('Yape / Plin');
+
+        $excelResponse = $this->get(route('cashier.report.export', ['date' => Carbon::today()->toDateString()]));
+        $excelResponse->assertStatus(200);
+        $csvContent = $excelResponse->streamedContent();
+        $this->assertStringContainsString($collection->collection_code, $csvContent);
+        $this->assertStringContainsString($this->waiter1->name, $csvContent);
+        $this->assertStringContainsString('Valeria Cajera', $csvContent);
+        $this->assertStringContainsString($orders[0]->order_number, $csvContent);
+        $this->assertStringContainsString($orders[1]->order_number, $csvContent);
+        $this->assertStringContainsString('105.00', $csvContent);
+    }
+
+    public function test_tips_distribution_30_70_and_pos_7000_limit_alerts(): void
+    {
+        $cashier = User::create([
+            'name' => 'Cajera Tips',
+            'email' => 'cajera.tips@test.com',
+            'password' => bcrypt('caja123'),
+            'role' => User::ROLE_CASHIER,
+        ]);
+
+        PosTerminal::ensureDefaults();
+        $pos1 = PosTerminal::where('code', 'POS-01')->firstOrFail();
+        $pos1->update(['assigned_waiter_id' => $this->waiter1->id]);
+
+        // Seed a card collection of S/. 6,920.00 with S/. 100.00 tip on POS 1
+        CashCollection::create([
+            'collection_code' => 'COB-POS-001',
+            'dining_table_id' => $this->table->id,
+            'table_name' => $this->table->table_number,
+            'waiter_id' => $this->waiter1->id,
+            'waiter_name' => $this->waiter1->name,
+            'cashier_id' => $cashier->id,
+            'cashier_name' => $cashier->name,
+            'amount' => 6820.00,
+            'tip_amount' => 100.00, // total POS = 6920.00 (>= 6900 warning)
+            'orders_count' => 1,
+            'order_numbers' => 'CMD-POS-1',
+            'status' => CashCollection::STATUS_RECEIVED,
+            'payment_method' => 'tarjeta',
+            'pos_terminal_id' => $pos1->id,
+            'collected_at' => Carbon::now(),
+            'received_at' => Carbon::now(),
+        ]);
+
+        // Waiter sees POS warning alert on dashboard
+        $this->actingAs($this->waiter1);
+        $this->get(route('waiter.dashboard'))
+            ->assertStatus(200)
+            ->assertSee('ALERTA POS: CERCA AL LÍMITE')
+            ->assertSee('POS 1');
+
+        // Cashier sees POS warning alert AND 30% / 70% tips distribution (100.00 -> 30.00 restaurant / 70.00 staff)
+        $this->actingAs($cashier);
+        $this->get(route('cashier.index'))
+            ->assertStatus(200)
+            ->assertSee('ALERTA POS: CERCA AL LÍMITE')
+            ->assertSee('30.00')
+            ->assertSee('70.00');
+
+        // Excel report includes tips summary
+        $csv = $this->get(route('cashier.report.export', ['date' => Carbon::today()->toDateString()]))->streamedContent();
+        $this->assertStringContainsString('30% RESTAURANTE', $csv);
+        $this->assertStringContainsString('70% A REPARTIR ENTRE COLABORADORES', $csv);
+        $this->assertStringContainsString('POS 1', $csv);
+
+        // Waiter cannot charge another S/. 100 by card on POS 1 because 6920 + 100 = 7020 > 7000
+        $this->actingAs($this->waiter1);
+        $this->post(route('waiter.orders.store'), [
+            'table_id' => $this->table->id,
+            'items' => [['dish_id' => $this->dish->id, 'quantity' => 3]], // S/. 105.00
+        ]);
+        $this->post(route('waiter.tables.pay', $this->table), [
+            'payment_method' => 'tarjeta',
+            'pos_terminal_id' => $pos1->id,
+            'tip_amount' => 10,
+        ])->assertSessionHas('error');
     }
 }

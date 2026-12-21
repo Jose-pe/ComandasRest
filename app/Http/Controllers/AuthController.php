@@ -67,6 +67,15 @@ class AuthController extends Controller
                         'role' => 'bartender',
                     ]
                 );
+            } elseif ($role === 'cashier') {
+                $user = User::firstOrCreate(
+                    ['email' => 'caja@restaurante.com'],
+                    [
+                        'name' => 'Valeria Torres (Cajera)',
+                        'password' => bcrypt('caja123'),
+                        'role' => 'cashier',
+                    ]
+                );
             } else {
                 $user = User::where('role', $role)->firstOrFail();
             }
@@ -118,6 +127,8 @@ class AuthController extends Controller
             return redirect()->route('kitchen.index');
         } elseif ($user->isBartender()) {
             return redirect()->route('bar.index');
+        } elseif ($user->isCashier()) {
+            return redirect()->route('cashier.index');
         }
 
         return redirect('/');

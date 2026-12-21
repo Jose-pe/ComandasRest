@@ -68,6 +68,27 @@
         </div>
     </div>
 
+    <!-- Real-time POS Card Limit Alert Banner (≥ S/. 6,900.00 / ≥ S/. 7,000.00) -->
+    @if(isset($posAlerts) && $posAlerts->isNotEmpty())
+        <div class="space-y-2.5">
+            @foreach($posAlerts as $posAlert)
+                @php $isBlocked = $posAlert['is_blocked']; @endphp
+                <div class="p-4 rounded-2xl border-2 shadow-md flex items-start gap-3 {{ $isBlocked ? 'bg-rose-50 border-rose-500 text-rose-950' : 'bg-amber-50 border-amber-400 text-amber-950' }}">
+                    <span class="text-2xl">{{ $isBlocked ? '🚫' : '⚠️' }}</span>
+                    <div class="text-xs">
+                        <div class="font-black text-sm uppercase">
+                            {{ $isBlocked ? "LÍMITE ALCANZADO EN {$posAlert['name']}" : "ALERTA: {$posAlert['name']} CERCA DE S/. " . number_format($posAlert['limit_amount'], 2) }}
+                        </div>
+                        <p class="mt-0.5 font-semibold">
+                            Acumulado hoy: <span class="font-mono">S/. {{ number_format($posAlert['total_charged'], 2) }}</span> / S/. {{ number_format($posAlert['limit_amount'], 2) }}.
+                            <strong>No hacer más cobros con tarjeta en este POS.</strong>
+                        </p>
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    @endif
+
     <!-- Mobile & Tablet Quick Total Bar (Immediate Visibility Above the Fold) -->
     <div class="xl:hidden bg-slate-900 text-white rounded-2xl p-4 shadow-md border border-slate-800 flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -336,20 +357,54 @@
                 </div>
             </section>
 
-            <!-- Pay & Free Table Action Box -->
-            <div id="cobrar-cuenta-box" class="bg-gradient-to-br from-slate-900 to-slate-800 text-white p-5 sm:p-6 rounded-2xl shadow-xl space-y-4 scroll-mt-24">
+            <!-- Pay & Free Table Action Box (with POS Selection; tips are recorded in Caja) -->
+            <div id="cobrar-cuenta-box"
+                 x-data="{
+                     baseTotal: {{ (float) $grandTotal }},
+                     paymentMethod: 'efectivo',
+                     selectedPosId: '{{ $myAssignedPos['id'] ?? ($posTerminals->first()['id'] ?? '') }}'
+                 }"
+                 class="bg-gradient-to-br from-slate-900 to-slate-800 text-white p-5 sm:p-6 rounded-2xl shadow-xl space-y-4 scroll-mt-24">
                 <div>
                     <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Monto Final a Cobrar (Soles)</span>
                     <div class="text-3xl sm:text-4xl font-black font-mono tabular-nums text-amber-400 mt-1">
                         S/. {{ number_format($grandTotal, 2) }}
                     </div>
-                    <p class="text-xs text-slate-300 mt-1.5 leading-relaxed">
-                        Al confirmar el cobro, todas las comandas de esta mesa pasarán a estado <strong>"Cobradas"</strong> y la <strong>{{ $table->table_number }} quedará libre</strong>.
+                    <p class="text-[11px] text-slate-300 mt-1">
+                        Las propinas (tips) se entregan y registran directamente en <strong>Caja</strong>.
                     </p>
                 </div>
 
-                <form method="POST" action="{{ route('waiter.tables.pay', $table) }}" onsubmit="return confirm('¿Confirmas el cobro total de S/. {{ number_format($grandTotal, 2) }} para la {{ $table->table_number }}? La mesa quedará libre.')">
+                <form method="POST" action="{{ route('waiter.tables.pay', $table) }}" class="space-y-3.5" onsubmit="return confirm('¿Confirmas el cobro de la {{ $table->table_number }}? La mesa quedará libre y se enviará a Caja.')">
                     @csrf
+
+                    <!-- Payment Method -->
+                    <div>
+                        <label class="block text-[10px] font-extrabold uppercase tracking-wider text-slate-300 mb-1">Método de Pago</label>
+                        <select name="payment_method" x-model="paymentMethod" class="touch-target w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-600 text-white text-xs font-bold focus:ring-2 focus:ring-amber-400 focus:outline-none">
+                            <option value="efectivo">💵 Efectivo</option>
+                            <option value="yape_plin">📱 Yape / Plin</option>
+                            <option value="tarjeta">💳 Tarjeta (POS)</option>
+                            <option value="mixto">🔀 Mixto</option>
+                        </select>
+                    </div>
+
+                    <!-- POS Terminal selector (only when paying with card) -->
+                    <div x-show="paymentMethod === 'tarjeta'" x-cloak class="space-y-1">
+                        <label class="block text-[10px] font-extrabold uppercase tracking-wider text-cyan-300 mb-1">Terminal POS para Tarjeta</label>
+                        <select name="pos_terminal_id" x-model="selectedPosId" class="touch-target w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-cyan-500/60 text-white text-xs font-bold focus:ring-2 focus:ring-cyan-400 focus:outline-none">
+                            @foreach($posTerminals ?? [] as $pos)
+                                <option value="{{ $pos['id'] }}">
+                                    {{ $pos['name'] }}{{ $pos['assigned_waiter_name'] ? ' - ' . $pos['assigned_waiter_name'] : '' }} (S/. {{ number_format($pos['total_charged'], 2) }} / {{ number_format($pos['limit_amount'], 0) }}){{ $pos['is_blocked'] ? ' 🚫 LÍMITE' : ($pos['is_warning'] ? ' ⚠️ CERCA' : '') }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <p class="text-[11px] text-slate-300 leading-relaxed">
+                        Al confirmar, todas las comandas pasarán a <strong>"Cobradas"</strong> y la <strong>{{ $table->table_number }} quedará libre</strong>.
+                    </p>
+
                     <button type="submit" class="touch-target w-full py-4 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-black text-sm uppercase tracking-wider shadow-lg shadow-emerald-500/20 active:scale-98 transition flex items-center justify-center gap-2 cursor-pointer">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
                         <span>Cobrar Cuenta y Liberar Mesa</span>

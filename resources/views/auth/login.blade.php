@@ -71,11 +71,12 @@
                 </button>
             </form>
 
-            <div class="mt-6 pt-5 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-[11px] text-slate-400 font-semibold">
+            <div class="mt-6 pt-5 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-[11px] text-slate-400 font-semibold">
                 <div class="p-2 rounded-lg bg-slate-50">👑 Admin</div>
                 <div class="p-2 rounded-lg bg-slate-50">🍽️ Mozos</div>
                 <div class="p-2 rounded-lg bg-slate-50">👨‍🍳 Cocina</div>
                 <div class="p-2 rounded-lg bg-slate-50">🍹 Bar</div>
+                <div class="p-2 rounded-lg bg-slate-50 col-span-2 sm:col-span-1">💰 Caja</div>
             </div>
         </div>
     </div>

@@ -70,6 +70,14 @@ class DatabaseSeeder extends Seeder
             'role' => 'bartender',
         ]);
 
+        $cashier = User::firstOrCreate([
+            'email' => 'caja@restaurante.com',
+        ], [
+            'name' => 'Valeria Torres (Cajera)',
+            'password' => Hash::make('caja123'),
+            'role' => 'cashier',
+        ]);
+
         // 2. Create Categories
         $categoriesData = [
             ['name' => 'Entradas y Aperitivos', 'icon' => '🥗', 'destination' => 'kitchen', 'sort_order' => 1],

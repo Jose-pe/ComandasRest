@@ -65,6 +65,7 @@ class ActivityLog extends Model
             'waiter' => '🍽️ Mozo',
             'cook' => '👨‍🍳 Cocina',
             'bartender' => '🍹 Bar',
+            'cashier' => '💰 Cajero',
             default => ucfirst($this->user_role),
         };
     }
@@ -76,6 +77,7 @@ class ActivityLog extends Model
             'waiter' => 'bg-emerald-100 text-emerald-800 border-emerald-300',
             'cook' => 'bg-orange-100 text-orange-800 border-orange-300',
             'bartender' => 'bg-cyan-100 text-cyan-800 border-cyan-300',
+            'cashier' => 'bg-teal-100 text-teal-800 border-teal-300',
             default => 'bg-slate-100 text-slate-700 border-slate-300',
         };
     }

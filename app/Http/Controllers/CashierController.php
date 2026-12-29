@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ActivityLog;
 use App\Models\CashCollection;
 use App\Models\PosTerminal;
+use App\Models\RestaurantSetting;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -59,30 +60,14 @@ class CashierController extends Controller
             return true;
         })->values();
 
-        // 4. Daily KPI statistics
+        // 4. Daily KPI statistics & Tips breakdown (10% Restaurant + S/. 30.00 common pool per waiter for non-waiter staff)
         $dayReceived = $allDayCollections->where('status', CashCollection::STATUS_RECEIVED);
         $dayPending = $allDayCollections->where('status', CashCollection::STATUS_PENDING);
 
-        $dayTipsTotal = (float) $allDayCollections->sum('tip_amount');
-        $tipsRestaurantShare = round($dayTipsTotal * 0.30, 2);
-        $tipsStaffPool = round($dayTipsTotal - $tipsRestaurantShare, 2);
-
-        $staffMembers = User::whereIn('role', User::STAFF_ROLES)
-            ->orderByRaw("CASE role WHEN 'waiter' THEN 1 WHEN 'cook' THEN 2 WHEN 'bartender' THEN 3 WHEN 'cashier' THEN 4 ELSE 5 END")
-            ->orderBy('name')
-            ->get(['id', 'name', 'role']);
-        $staffCount = $staffMembers->count();
-        $tipsPerStaff = $staffCount > 0 ? round($tipsStaffPool / $staffCount, 2) : 0.0;
-
-        $tipsSummary = [
-            'total_tips' => $dayTipsTotal,
-            'restaurant_percent' => 30,
-            'staff_percent' => 70,
-            'restaurant_share' => $tipsRestaurantShare,
-            'staff_pool' => $tipsStaffPool,
-            'staff_count' => $staffCount,
-            'per_staff' => $tipsPerStaff,
-        ];
+        $tipsData = $this->calculateTipsDistribution($allDayCollections);
+        $tipsSummary = $tipsData['summary'];
+        $waiterTipsBreakdown = $tipsData['waiter_breakdown'];
+        $nonWaiterStaff = $tipsData['non_waiter_staff'];
 
         $dailyStats = [
             'global_pending_count' => $pendingCollections->count(),
@@ -94,7 +79,7 @@ class CashierController extends Controller
             'day_pending_count' => $dayPending->count(),
             'day_pending_amount' => (float) $dayPending->sum('amount'),
             'day_orders_count' => (int) $allDayCollections->sum('orders_count'),
-            'day_tips_total' => $dayTipsTotal,
+            'day_tips_total' => $tipsSummary['total_tips'],
         ];
 
         $posTerminals = PosTerminal::getStatusSummaries($selectedDate);
@@ -167,7 +152,8 @@ class CashierController extends Controller
             'dailyCollections',
             'dailyStats',
             'tipsSummary',
-            'staffMembers',
+            'waiterTipsBreakdown',
+            'nonWaiterStaff',
             'posTerminals',
             'posAlerts',
             'byWaiter',
@@ -259,10 +245,118 @@ class CashierController extends Controller
             $updated->collection_code
         );
 
-        return back()->with(
-            'success',
-            "¡Ingreso a caja registrado! Cobro {$updated->collection_code} ({$updated->table_name}) por S/. {$formattedAmount}" . ($updated->tip_amount > 0 ? " + Propina S/. {$formattedTip}" : '') . " ({$updated->payment_method_label}) aceptado por {$cashier->name} — Mozo: {$updated->waiter_name} — Comandas: {$updated->order_numbers}."
-        );
+        return back()
+            ->with('print_collection_id', $updated->id)
+            ->with(
+                'success',
+                "¡Ingreso a caja registrado! Cobro {$updated->collection_code} ({$updated->table_name}) por S/. {$formattedAmount}" . ($updated->tip_amount > 0 ? " + Propina S/. {$formattedTip}" : '') . " ({$updated->payment_method_label}) aceptado por {$cashier->name} — Mozo: {$updated->waiter_name} — Comandas: {$updated->order_numbers}."
+            );
+    }
+
+    /**
+     * Render thermal 80mm receipt view (auto-height based on content) for a CashCollection.
+     */
+    public function printTicket80mm(CashCollection $collection)
+    {
+        $collection->loadMissing(['waiter', 'cashier', 'table', 'posTerminal', 'orders.items']);
+        $settings = RestaurantSetting::getSettings();
+
+        return view('cashier.ticket-80mm', compact('collection', 'settings'));
+    }
+
+    /**
+     * Dedicated Tips Revenue & Distribution View:
+     * - 10% of every tip goes to the restaurant
+     * - Each waiter leaves S/. 30.00/day in a common pool distributed equally among non-waiter staff
+     */
+    public function tipsReport(Request $request)
+    {
+        $selectedDate = $request->filled('date')
+            ? Carbon::parse($request->input('date'))->toDateString()
+            : Carbon::today()->toDateString();
+
+        $dayTipCollections = CashCollection::with(['waiter', 'cashier', 'table', 'posTerminal'])
+            ->whereDate('collected_at', $selectedDate)
+            ->orderByDesc('collected_at')
+            ->get();
+
+        $tipsData = $this->calculateTipsDistribution($dayTipCollections);
+
+        $tipEntries = $dayTipCollections->filter(fn (CashCollection $c) => (float) $c->tip_amount > 0)->values();
+
+        return view('cashier.tips', [
+            'selectedDate' => $selectedDate,
+            'tipsSummary' => $tipsData['summary'],
+            'waiterTipsBreakdown' => $tipsData['waiter_breakdown'],
+            'nonWaiterStaff' => $tipsData['non_waiter_staff'],
+            'tipEntries' => $tipEntries,
+        ]);
+    }
+
+    /**
+     * Calculate daily tips breakdown:
+     * - 10% of every tip stays with the restaurant
+     * - Each waiter with tips/collections leaves S/. 30.00 in a common pool
+     *   to be distributed equally among non-waiter staff (cook, bartender, cashier).
+     */
+    private function calculateTipsDistribution($collections): array
+    {
+        $totalTips = round((float) $collections->sum('tip_amount'), 2);
+        $restaurantShare = round($totalTips * 0.10, 2);
+        $netTipsAfterRestaurant = round($totalTips - $restaurantShare, 2);
+
+        $waiterBreakdown = $collections
+            ->filter(fn (CashCollection $c) => (float) $c->tip_amount > 0)
+            ->groupBy(fn (CashCollection $c) => $c->waiter_id ?: $c->waiter_name)
+            ->map(function ($group) {
+                $first = $group->first();
+                $gross = round((float) $group->sum('tip_amount'), 2);
+                $rest10 = round($gross * 0.10, 2);
+                $net90 = round($gross - $rest10, 2);
+                $poolContribution = min($net90, 30.00);
+                $waiterFinal = round($net90 - $poolContribution, 2);
+
+                return [
+                    'waiter_id' => $first->waiter_id,
+                    'waiter_name' => $first->waiter?->name ?? $first->waiter_name,
+                    'tips_count' => $group->count(),
+                    'gross_tips' => $gross,
+                    'restaurant_10' => $rest10,
+                    'net_90' => $net90,
+                    'pool_contribution' => $poolContribution,
+                    'waiter_final' => $waiterFinal,
+                ];
+            })
+            ->sortByDesc('gross_tips')
+            ->values();
+
+        $commonPoolTotal = round((float) $waiterBreakdown->sum('pool_contribution'), 2);
+        $waitersFinalTotal = round((float) $waiterBreakdown->sum('waiter_final'), 2);
+
+        $nonWaiterStaff = User::whereIn('role', [User::ROLE_COOK, User::ROLE_BARTENDER, User::ROLE_CASHIER])
+            ->orderByRaw("CASE role WHEN 'cook' THEN 1 WHEN 'bartender' THEN 2 WHEN 'cashier' THEN 3 ELSE 4 END")
+            ->orderBy('name')
+            ->get(['id', 'name', 'role']);
+
+        $nonWaiterCount = $nonWaiterStaff->count();
+        $perNonWaiter = $nonWaiterCount > 0 ? round($commonPoolTotal / $nonWaiterCount, 2) : 0.0;
+
+        return [
+            'summary' => [
+                'total_tips' => $totalTips,
+                'restaurant_percent' => 10,
+                'restaurant_share' => $restaurantShare,
+                'net_after_restaurant' => $netTipsAfterRestaurant,
+                'pool_per_waiter_target' => 30.00,
+                'contributing_waiters_count' => $waiterBreakdown->count(),
+                'common_pool_total' => $commonPoolTotal,
+                'waiters_final_total' => $waitersFinalTotal,
+                'non_waiter_count' => $nonWaiterCount,
+                'per_non_waiter' => $perNonWaiter,
+            ],
+            'waiter_breakdown' => $waiterBreakdown,
+            'non_waiter_staff' => $nonWaiterStaff,
+        ];
     }
 
     /**
@@ -401,10 +495,8 @@ class CashierController extends Controller
                 ], ';');
             }
 
-            $restaurantTips = round($totalTips * 0.30, 2);
-            $staffTipsPool = round($totalTips - $restaurantTips, 2);
-            $staffCount = User::whereIn('role', User::STAFF_ROLES)->count();
-            $perStaffTip = $staffCount > 0 ? round($staffTipsPool / $staffCount, 2) : 0.0;
+            $tipsData = $this->calculateTipsDistribution($collections);
+            $tipsSum = $tipsData['summary'];
 
             // Summary rows
             fputcsv($handle, [], ';');
@@ -412,10 +504,10 @@ class CashierController extends Controller
             fputcsv($handle, ['', '', '', '', '', '', '', 'TOTAL INGRESADO A CAJA POR CAJEROS (S/.)', number_format($totalReceived, 2, '.', '')], ';');
             fputcsv($handle, ['', '', '', '', '', '', '', 'TOTAL PENDIENTE DE RECEPCIÓN EN CAJA (S/.)', number_format($totalPending, 2, '.', '')], ';');
             fputcsv($handle, [], ';');
-            fputcsv($handle, ['REPARTO DE PROPINAS (TIPS)', $selectedDate, '', '', '', '', '', 'TOTAL PROPINAS DEL DÍA (S/.)', number_format($totalTips, 2, '.', '')], ';');
-            fputcsv($handle, ['', '', '', '', '', '', '', '30% RESTAURANTE (S/.)', number_format($restaurantTips, 2, '.', '')], ';');
-            fputcsv($handle, ['', '', '', '', '', '', '', '70% A REPARTIR ENTRE COLABORADORES (S/.)', number_format($staffTipsPool, 2, '.', '')], ';');
-            fputcsv($handle, ['', '', '', '', '', '', '', "POR COLABORADOR ({$staffCount} colaboradores) (S/.)", number_format($perStaffTip, 2, '.', '')], ';');
+            fputcsv($handle, ['REPARTO DE PROPINAS (TIPS)', $selectedDate, '', '', '', '', '', 'TOTAL PROPINAS DEL DÍA (S/.)', number_format($tipsSum['total_tips'], 2, '.', '')], ';');
+            fputcsv($handle, ['', '', '', '', '', '', '', '10% RESTAURANTE (S/.)', number_format($tipsSum['restaurant_share'], 2, '.', '')], ';');
+            fputcsv($handle, ['', '', '', '', '', '', '', "POZO COMÚN (S/. 30.00 x {$tipsSum['contributing_waiters_count']} MOZO/S) (S/.)", number_format($tipsSum['common_pool_total'], 2, '.', '')], ';');
+            fputcsv($handle, ['', '', '', '', '', '', '', "POR PERSONAL NO MOZO ({$tipsSum['non_waiter_count']} cocineros/bar/caja) (S/.)", number_format($tipsSum['per_non_waiter'], 2, '.', '')], ';');
 
             fclose($handle);
         }, 200, $headers);

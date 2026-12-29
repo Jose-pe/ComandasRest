@@ -226,8 +226,11 @@
                                 🍹 Monitor de Bar (Bebidas)
                             </a>
                         @elseif(auth()->user()->isCashier())
-                            <a href="{{ route('cashier.index') }}" @if(request()->routeIs('cashier.*')) aria-current="page" @endif class="px-3.5 py-1.5 rounded-lg text-sm font-semibold transition {{ request()->routeIs('cashier.*') ? 'bg-teal-500/20 text-teal-300 border border-teal-500/40' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
+                            <a href="{{ route('cashier.index') }}" @if(request()->routeIs('cashier.index')) aria-current="page" @endif class="px-3.5 py-1.5 rounded-lg text-sm font-semibold transition {{ request()->routeIs('cashier.index') ? 'bg-teal-500/20 text-teal-300 border border-teal-500/40' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
                                 💰 Módulo de Caja & Reporte Diario
+                            </a>
+                            <a href="{{ route('cashier.tips') }}" @if(request()->routeIs('cashier.tips')) aria-current="page" @endif class="px-3.5 py-1.5 rounded-lg text-sm font-semibold transition {{ request()->routeIs('cashier.tips') ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
+                                🎁 Ingresos por Propinas
                             </a>
                         @endif
                     </nav>
@@ -319,7 +322,8 @@
                 @elseif(auth()->user()->isBartender())
                     <a href="{{ route('bar.index') }}" @if(request()->routeIs('bar.*')) aria-current="page" @endif class="touch-target flex items-center px-3 py-2.5 rounded-xl text-xs font-bold text-cyan-300 bg-slate-800/60 hover:bg-slate-800">🍹 Monitor de Bar (Bebidas)</a>
                 @elseif(auth()->user()->isCashier())
-                    <a href="{{ route('cashier.index') }}" @if(request()->routeIs('cashier.*')) aria-current="page" @endif class="touch-target flex items-center px-3 py-2.5 rounded-xl text-xs font-bold text-teal-300 bg-slate-800/60 hover:bg-slate-800">💰 Módulo de Caja & Reporte Diario</a>
+                    <a href="{{ route('cashier.index') }}" @if(request()->routeIs('cashier.index')) aria-current="page" @endif class="touch-target flex items-center px-3 py-2.5 rounded-xl text-xs font-bold text-teal-300 bg-slate-800/60 hover:bg-slate-800">💰 Módulo de Caja & Reporte Diario</a>
+                    <a href="{{ route('cashier.tips') }}" @if(request()->routeIs('cashier.tips')) aria-current="page" @endif class="touch-target flex items-center px-3 py-2.5 rounded-xl text-xs font-bold text-purple-300 hover:bg-slate-800">🎁 Ingresos por Propinas</a>
                 @endif
             </div>
         </div>

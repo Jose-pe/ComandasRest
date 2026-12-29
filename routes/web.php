@@ -124,6 +124,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [CashierController::class, 'index'])->name('index');
         Route::get('/api/live', [CashierController::class, 'apiLive'])->name('api.live');
         Route::post('/cobros/{collection}/aceptar', [CashierController::class, 'acceptCollection'])->name('collections.accept');
+        Route::get('/cobros/{collection}/ticket-80mm', [CashierController::class, 'printTicket80mm'])->name('collections.print');
+        Route::get('/propinas', [CashierController::class, 'tipsReport'])->name('tips');
         Route::post('/pos/{pos}/asignar', [CashierController::class, 'assignPos'])->name('pos.assign');
         Route::get('/reporte-diario/excel', [CashierController::class, 'exportDailyExcel'])->name('report.export');
     });

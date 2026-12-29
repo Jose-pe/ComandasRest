@@ -1282,18 +1282,35 @@ class RestaurantComandasTest extends TestCase
             ->assertSee('ALERTA POS: CERCA AL LÍMITE')
             ->assertSee('POS 1');
 
-        // Cashier sees POS warning alert AND 30% / 70% tips distribution (100.00 -> 30.00 restaurant / 70.00 staff)
+        // Cashier sees POS warning alert AND 10% restaurant / S/. 30 waiter common pool tips distribution
+        // 100.00 tip -> 10.00 (10% restaurant), 90.00 net -> 30.00 pool for non-waiters (cook + bartender + cashier = 3 -> 10.00 each), 60.00 final for waiter
         $this->actingAs($cashier);
         $this->get(route('cashier.index'))
             ->assertStatus(200)
             ->assertSee('ALERTA POS: CERCA AL LÍMITE')
-            ->assertSee('30.00')
-            ->assertSee('70.00');
+            ->assertSee('10.00')
+            ->assertSee('30.00');
 
-        // Excel report includes tips summary
+        // Dedicated Tips Revenue & Distribution view (/caja/propinas)
+        $this->get(route('cashier.tips'))
+            ->assertStatus(200)
+            ->assertSee('Ingresos por Propinas (Tips) y Pozo Común')
+            ->assertSee('10.00')
+            ->assertSee('30.00')
+            ->assertSee('60.00');
+
+        // 80mm thermal ticket print view (auto-height, 80mm width)
+        $collection = CashCollection::where('collection_code', 'COB-POS-001')->firstOrFail();
+        $this->get(route('cashier.collections.print', $collection))
+            ->assertStatus(200)
+            ->assertSee('size: 80mm auto;')
+            ->assertSee('COB-POS-001')
+            ->assertSee('6,920.00');
+
+        // Excel report includes tips summary (10% restaurant + S/. 30.00 pool)
         $csv = $this->get(route('cashier.report.export', ['date' => Carbon::today()->toDateString()]))->streamedContent();
-        $this->assertStringContainsString('30% RESTAURANTE', $csv);
-        $this->assertStringContainsString('70% A REPARTIR ENTRE COLABORADORES', $csv);
+        $this->assertStringContainsString('10% RESTAURANTE', $csv);
+        $this->assertStringContainsString('POZO COMÚN (S/. 30.00 x 1 MOZO/S)', $csv);
         $this->assertStringContainsString('POS 1', $csv);
 
         // Waiter cannot charge another S/. 100 by card on POS 1 because 6920 + 100 = 7020 > 7000

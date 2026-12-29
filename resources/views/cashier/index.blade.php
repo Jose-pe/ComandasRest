@@ -70,12 +70,39 @@
                     :class="soundEnabled ? 'bg-slate-900 text-amber-300 border-slate-900' : 'bg-slate-100 text-slate-500 border-slate-200'">
                 <span x-text="soundEnabled ? '🔔 Sonido Activo' : '🔕 Sonido Silenciado'"></span>
             </button>
+            <a href="{{ route('cashier.tips', ['date' => $selectedDate]) }}"
+               class="touch-target inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-black text-xs sm:text-sm shadow-md transition">
+                <span>🎁 Ver Propinas (10% / Pozo)</span>
+            </a>
             <a href="{{ route('cashier.report.export', ['date' => $selectedDate, 'status' => $statusFilter !== 'all' ? $statusFilter : null, 'waiter_id' => $waiterFilter, 'cashier_id' => $cashierFilter]) }}"
                class="touch-target inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs sm:text-sm shadow-md transition">
                 <span>📥 Exportar Reporte Diario Excel</span>
             </a>
         </div>
     </div>
+
+    @if(session('print_collection_id'))
+        <!-- Auto-open 80mm thermal ticket print after Cashier accepts payment -->
+        <div class="p-4 rounded-2xl bg-slate-900 text-white border-2 border-amber-400 shadow-lg flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <span class="text-2xl">🖨️</span>
+                <div>
+                    <div class="font-black text-sm text-amber-300">Ticket térmico de 80 mm listo para imprimir</div>
+                    <p class="text-xs text-slate-300">Si el navegador bloqueó la ventana emergente automática, haz clic en Imprimir Ticket 80mm.</p>
+                </div>
+            </div>
+            <a href="{{ route('cashier.collections.print', ['collection' => session('print_collection_id'), 'autoprint' => 1]) }}"
+               target="_blank"
+               class="touch-target inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-sm transition">
+                <span>🖨️ Imprimir Ticket 80mm</span>
+            </a>
+        </div>
+        <script>
+            window.addEventListener('load', function () {
+                window.open(@json(route('cashier.collections.print', ['collection' => session('print_collection_id'), 'autoprint' => 1])), '_blank', 'width=420,height=720');
+            });
+        </script>
+    @endif
 
     <!-- Real-time POS Card Limit Alert Banner (≥ S/. 6,900.00 / ≥ S/. 7,000.00) -->
     @if(isset($posAlerts) && $posAlerts->isNotEmpty())
@@ -366,15 +393,18 @@
             </div>
         </section>
 
-        <!-- Daily Tips Distribution (30% Restaurant / 70% Collaborators) -->
+        <!-- Daily Tips Distribution (10% Restaurant + S/. 30.00 Waiter Common Pool for Non-Waiters) -->
         <section class="bg-white rounded-2xl shadow-sm border border-emerald-200 overflow-hidden">
             <div class="px-4 sm:px-5 py-3.5 bg-emerald-700 text-white flex flex-wrap items-center justify-between gap-2">
                 <div>
                     <h2 class="text-sm sm:text-base font-black flex items-center gap-2">
-                        <span>🎁</span> Reparto Diario de Propinas / Tips ({{ \Carbon\Carbon::parse($selectedDate)->format('d/m/Y') }})
+                        <span>🎁</span> Propinas / Tips ({{ \Carbon\Carbon::parse($selectedDate)->format('d/m/Y') }})
                     </h2>
-                    <p class="text-[11px] text-emerald-100">30% queda para el restaurante &bull; 70% se reparte en partes iguales entre todos los colaboradores</p>
+                    <p class="text-[11px] text-emerald-100">10% Restaurante &bull; Cada mozo deja S/. 30.00 en pozo común para personal no mozo</p>
                 </div>
+                <a href="{{ route('cashier.tips', ['date' => $selectedDate]) }}" class="px-2.5 py-1 rounded-lg bg-white text-emerald-800 font-black text-[11px] hover:bg-emerald-50 transition">
+                    Ver Detalle &rarr;
+                </a>
             </div>
             <div class="p-4 space-y-3">
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
@@ -383,33 +413,34 @@
                         <span class="block font-mono font-black text-base text-slate-900 tabular-nums mt-0.5">S/. {{ number_format($tipsSummary['total_tips'] ?? 0, 2) }}</span>
                     </div>
                     <div class="p-3 rounded-xl bg-purple-50 border border-purple-200">
-                        <span class="block text-[10px] font-extrabold uppercase text-purple-700">30% Restaurante</span>
+                        <span class="block text-[10px] font-extrabold uppercase text-purple-700">10% Restaurante</span>
                         <span class="block font-mono font-black text-base text-purple-800 tabular-nums mt-0.5">S/. {{ number_format($tipsSummary['restaurant_share'] ?? 0, 2) }}</span>
                     </div>
-                    <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                        <span class="block text-[10px] font-extrabold uppercase text-emerald-700">70% Colaboradores</span>
-                        <span class="block font-mono font-black text-base text-emerald-800 tabular-nums mt-0.5">S/. {{ number_format($tipsSummary['staff_pool'] ?? 0, 2) }}</span>
-                    </div>
                     <div class="p-3 rounded-xl bg-amber-50 border border-amber-300">
-                        <span class="block text-[10px] font-extrabold uppercase text-amber-800">Por Colaborador</span>
-                        <span class="block font-mono font-black text-base text-amber-900 tabular-nums mt-0.5">S/. {{ number_format($tipsSummary['per_staff'] ?? 0, 2) }}</span>
-                        <span class="block text-[9px] font-bold text-amber-700">{{ $tipsSummary['staff_count'] ?? 0 }} pers.</span>
+                        <span class="block text-[10px] font-extrabold uppercase text-amber-800">Pozo Común (S/. 30)</span>
+                        <span class="block font-mono font-black text-base text-amber-900 tabular-nums mt-0.5">S/. {{ number_format($tipsSummary['common_pool_total'] ?? 0, 2) }}</span>
+                        <span class="block text-[9px] font-bold text-amber-700">{{ $tipsSummary['contributing_waiters_count'] ?? 0 }} mozo(s)</span>
+                    </div>
+                    <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                        <span class="block text-[10px] font-extrabold uppercase text-emerald-700">Por No-Mozo</span>
+                        <span class="block font-mono font-black text-base text-emerald-800 tabular-nums mt-0.5">S/. {{ number_format($tipsSummary['per_non_waiter'] ?? 0, 2) }}</span>
+                        <span class="block text-[9px] font-bold text-emerald-700">{{ $tipsSummary['non_waiter_count'] ?? 0 }} pers.</span>
                     </div>
                 </div>
 
                 <div class="max-h-48 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-200 bg-slate-50/50">
-                    @forelse($staffMembers ?? [] as $sm)
+                    @forelse($nonWaiterStaff ?? [] as $sm)
                         <div class="px-3 py-2 flex items-center justify-between text-xs">
                             <div class="flex items-center gap-2 min-w-0">
                                 <span class="font-bold text-slate-900 truncate">{{ $sm->name }}</span>
                                 <span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-white border border-slate-200 text-slate-600">{{ $sm->role_label }}</span>
                             </div>
                             <span class="font-mono font-black text-emerald-700 tabular-nums shrink-0">
-                                S/. {{ number_format($tipsSummary['per_staff'] ?? 0, 2) }}
+                                S/. {{ number_format($tipsSummary['per_non_waiter'] ?? 0, 2) }}
                             </span>
                         </div>
                     @empty
-                        <p class="text-xs text-slate-400 text-center py-4">No hay colaboradores registrados.</p>
+                        <p class="text-xs text-slate-400 text-center py-4">No hay cocineros, bartenders ni cajeros registrados.</p>
                     @endforelse
                 </div>
             </div>
@@ -560,6 +591,7 @@
                         <th class="py-3 px-4 text-right">Monto (S/.)</th>
                         <th class="py-3 px-4">Estado Caja</th>
                         <th class="py-3 px-4">Cajero / Ingreso</th>
+                        <th class="py-3 px-4 text-right">Ticket 80mm</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-xs">
@@ -618,10 +650,15 @@
                                     <span class="text-[11px] text-amber-700 font-semibold">Esperando aceptación</span>
                                 @endif
                             </td>
+                            <td data-label="Ticket 80mm" class="py-3 px-4 text-right whitespace-nowrap">
+                                <a href="{{ route('cashier.collections.print', $col) }}" target="_blank" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] transition">
+                                    🖨️ 80mm
+                                </a>
+                            </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="empty-state-cell py-10 text-center text-slate-400">
+                            <td colspan="8" class="empty-state-cell py-10 text-center text-slate-400">
                                 No hay cobros registrados para la fecha y filtros seleccionados.
                             </td>
                         </tr>
